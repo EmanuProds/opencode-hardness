@@ -9,7 +9,7 @@ import {
   resolveProjectRoot,
   expandEnvVars,
   matchesIgnorePattern,
-} from "./post-edit-validate.ts";
+} from "./main.ts";
 
 describe("normalizePath", () => {
   it("removes leading ./ and /", () => {
@@ -37,23 +37,33 @@ describe("findProjectRoot", () => {
 });
 
 describe("domainOf", () => {
+  const testDomains = {
+    "contracts/": "make contracts-lint",
+    "core/": ["go fmt ./..."],
+    "interface/web/": ["npm run lint"],
+    "database/": ["sqlc vet"],
+  };
+
   it("detects contracts domain from relative path", () => {
-    assert.strictEqual(domainOf("contracts/schema.yaml"), "contracts/");
+    assert.strictEqual(domainOf("contracts/schema.yaml", testDomains), "contracts/");
   });
   it("detects core domain from relative path", () => {
-    assert.strictEqual(domainOf("core/main.go"), "core/");
+    assert.strictEqual(domainOf("core/main.go", testDomains), "core/");
   });
   it("detects web domain from relative path", () => {
-    assert.strictEqual(domainOf("interface/web/app.tsx"), "interface/web/");
+    assert.strictEqual(domainOf("interface/web/app.tsx", testDomains), "interface/web/");
   });
   it("detects database domain from relative path", () => {
-    assert.strictEqual(domainOf("database/sqlc/schema.sql"), "database/");
+    assert.strictEqual(domainOf("database/sqlc/schema.sql", testDomains), "database/");
   });
   it("returns null for unknown domain", () => {
-    assert.strictEqual(domainOf("unknown/file.ts"), null);
+    assert.strictEqual(domainOf("unknown/file.ts", testDomains), null);
   });
   it("returns null for paths without domain prefix", () => {
-    assert.strictEqual(domainOf("config/settings.json"), null);
+    assert.strictEqual(domainOf("config/settings.json", testDomains), null);
+  });
+  it("returns null when no domains configured", () => {
+    assert.strictEqual(domainOf("core/main.go"), null);
   });
 });
 
@@ -103,5 +113,37 @@ describe("matchesIgnorePattern", () => {
   });
   it("matches substring pattern", () => {
     assert.strictEqual(matchesIgnorePattern("dist/bundle.js", ["dist/"]), true);
+  });
+});
+
+describe("domainOf (custom domains)", () => {
+  it("detects a custom domain passed as an object", () => {
+    assert.strictEqual(domainOf("src/a.ts", { "src/": "echo ok" }), "src/");
+  });
+  it("detects a custom domain passed as an array", () => {
+    assert.strictEqual(domainOf("src/a.ts", ["src/"]), "src/");
+  });
+  it("uses projectRoot to normalize absolute paths", () => {
+    assert.strictEqual(
+      domainOf("/tmp/proj/src/a.ts", { "src/": "echo ok" }, "/tmp/proj"),
+      "src/"
+    );
+  });
+});
+
+describe("normalizePath (with projectRoot)", () => {
+  it("computes a relative path from projectRoot", () => {
+    assert.strictEqual(
+      normalizePath("/tmp/proj/core/main.go", "/tmp/proj"),
+      "core/main.go"
+    );
+  });
+});
+
+describe("resolveProjectRoot", () => {
+  it("uses findProjectRoot for absolute paths when no marker in string", () => {
+    // Non-existent path falls back to cwd
+    const result = resolveProjectRoot("/tmp/definitely-missing-xyz/file.ts");
+    assert.strictEqual(result, process.cwd());
   });
 });

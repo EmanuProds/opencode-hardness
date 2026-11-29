@@ -47,14 +47,24 @@ Add to your `opencode.json`:
 | `timeoutMs` | number | 120000 | Default timeout in ms per command |
 | `ignorePatterns` | string[] | [] | Glob-like suffix/prefix patterns to skip |
 | `cacheTTLMs` | number | 300000 | Content cache TTL in ms per file (0 = disabled) |
+| `cacheTTLByDomain` | object | {} | Per-domain cache TTL overrides (domain prefix -> ms) |
 | `debounceMs` | number | 0 | Debounce window in ms for rapid edits (0 = disabled) |
+| `maxBuffer` | number | 10485760 | Max stdout/stderr buffer in bytes per command |
+| `maxConcurrency` | number | 4 | Max number of gates running in parallel |
 
 ## Features
 
 - **Multiple commands per domain**: Execute an ordered list; stop on first failure.
 - **Content caching**: SHA-256 hash per file; skip re-execution if content unchanged within TTL.
 - **Ignore patterns**: Skip files matching suffix/prefix patterns (e.g., `*.test.ts`, `node_modules/`).
-- **Debounce**: Group rapid successive edits into a single gate run.
+- **Debounce**: Group rapid successive edits into a single gate run (blocking, errors propagate).
+- **Absolute paths**: Project root is detected on the filesystem, so absolute edited paths work.
+- **Custom domains**: Domain detection uses the configured `gateCommands` keys, not only the defaults.
+- **Detailed errors**: Failed gates surface stdout/stderr and exit code to the subagent.
+- **Real glob ignore**: `ignorePatterns` supports full glob syntax when `minimatch` is available.
+- **Per-domain cache TTL**: Override cache TTL per domain via `cacheTTLByDomain`.
+- **Bounded concurrency**: At most `maxConcurrency` gates run in parallel (queued otherwise).
+- **Telemetry**: Per-command and total gate duration stored under `gate-metrics:{file}` and logged.
 - **Env var substitution**: `{env:VAR}` in commands is resolved at runtime.
 - **Separate stdout/stderr**: Error output keeps stdout and stderr distinct for easier debugging.
 - **Delegation integration**: Records gate-pass events in `ctx.storage` for cross-plugin verification.
