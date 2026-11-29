@@ -13,13 +13,34 @@ import {
   reviewRequiredKey,
   reviewPendingKey,
 } from "./main.ts";
-import {
-  handleReceiptValidation,
-  handleShapeCheck,
-  handleMandatoryReview,
-  handleReviewTrigger,
-} from "./modules/handlers.ts";
-import { createMockContext } from "./test-helpers.ts";
+import { handleReceiptValidation, handleShapeCheck, handleMandatoryReview, handleReviewTrigger } from "./modules/handlers.ts";
+
+// --- Mock context helper (inlined from removed test-helpers.ts) ---
+function createMockContext(overrides: {
+  sessions?: Record<string, { agent: string; parentID?: string }>;
+  storage?: Map<string, unknown>;
+} = {}) {
+  const sessions = overrides.sessions ?? { child: { agent: "code", parentID: "parent" } };
+  const storage = new Map<string, unknown>();
+  if (overrides.storage) {
+    for (const [k, v] of overrides.storage) storage.set(k, v);
+  }
+  const logs: Array<{ level: string; message: string }> = [];
+  return {
+    sessions,
+    storage: {
+      get: async (key: string) => storage.get(key),
+      set: async (key: string, value: unknown) => storage.set(key, value),
+      delete: async (key: string) => storage.delete(key),
+    },
+    session: {
+      log: async (entry: { level: string; message: string }) => logs.push(entry),
+      get: async (opts: { sessionID: string }) => sessions[opts.sessionID] ?? null,
+    },
+    _logs: logs,
+  };
+}
+// -------------------------------------------------------------------
 
 describe("targetOf", () => {
   it("extracts filePath", () => {
@@ -309,6 +330,7 @@ describe("handleReceiptValidation", () => {
     });
     const fs = await import("node:fs/promises");
     const tmpFile = "/tmp/opencode/test-delegation/scratchpad.txt";
+    await fs.mkdir("/tmp/opencode/test-delegation", { recursive: true });
     await fs.writeFile(tmpFile, "no marker here", "utf8");
     await ctx.storage.set(specKey("child"), {
       required: ["HelloMarker"],
@@ -497,6 +519,7 @@ describe("handleShapeCheck", () => {
   it("logs advisory when required identifiers are missing", async () => {
     const fs = await import("node:fs/promises");
     const tmpFile = "/tmp/opencode/test-delegation/scratchpad2.txt";
+    await fs.mkdir("/tmp/opencode/test-delegation", { recursive: true });
     await fs.writeFile(tmpFile, "no marker", "utf8");
     const ctx = createMockContext({
       sessions: { child: { agent: "code", parentID: "parent" } },
