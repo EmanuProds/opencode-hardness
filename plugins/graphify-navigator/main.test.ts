@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { findRepoRoot, getGraphAge } from "./graphify-navigator.ts";
+import { findRepoRoot, getGraphAge } from "./main.ts";
 
 describe("graphify-navigator helpers", () => {
   const testDir = join(tmpdir(), `graphify-test-${Date.now()}`);

@@ -1,4 +1,11 @@
 import { Plugin } from "@opencode/plugin";
+import { existsSync, statSync } from "node:fs";
+
+import { findRepoRoot } from "./modules/paths.ts";
+import { runCommand } from "./modules/gate.ts";
+
+export { findRepoRoot } from "./modules/paths.ts";
+export type { PluginOptions } from "./modules/config.ts";
 
 /**
  * Graphify navigator — ensures the knowledge graph is available and up-to-date.
@@ -16,23 +23,11 @@ import { Plugin } from "@opencode/plugin";
  * The actual create/update must be done by the AI invoking /graphify.
  */
 
-import { statSync, existsSync } from "node:fs";
-import { execSync } from "node:child_process";
-
-export function findRepoRoot(startDir: string): string | null {
-  let dir = startDir;
-  while (dir !== "/") {
-    if (existsSync(dir + "/graphify-out/graph.json") || existsSync(dir + "/.git")) {
-      return dir;
-    }
-    const parent = dir.substring(0, dir.lastIndexOf("/"));
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return null;
-}
-
-export function getGraphAge(repoRoot: string): { exists: boolean; mtime: Date | null; stale: boolean } {
+export function getGraphAge(repoRoot: string): {
+  exists: boolean;
+  mtime: Date | null;
+  stale: boolean;
+} {
   const graphPath = repoRoot + "/graphify-out/graph.json";
   if (!existsSync(graphPath)) {
     return { exists: false, mtime: null, stale: true };
@@ -43,9 +38,11 @@ export function getGraphAge(repoRoot: string): { exists: boolean; mtime: Date | 
   // Check if graph is older than latest git commit
   let stale = false;
   try {
-    const latestCommit = execSync("git log -1 --format=%ct", { cwd: repoRoot, encoding: "utf8" }).trim();
-    const commitTime = new Date(parseInt(latestCommit) * 1000);
-    stale = mtime < commitTime;
+    const latestCommit = runCommand("git log -1 --format=%ct", repoRoot);
+    if (latestCommit) {
+      const commitTime = new Date(parseInt(latestCommit) * 1000);
+      stale = mtime < commitTime;
+    }
   } catch {
     // Can't determine git state, assume not stale
     stale = false;

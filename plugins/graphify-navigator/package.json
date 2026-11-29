@@ -1,10 +1,10 @@
 {
   "name": "@opencode-hardness/graphify-navigator",
   "description": "Ensures the Graphify knowledge graph is available and up-to-date before and after delegations.",
-  "main": "graphify-navigator.ts",
+  "main": "main.ts",
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --test graphify-navigator.test.ts"
+    "test": "node --experimental-strip-types --test main.test.ts"
   },
   "keywords": [
     "opencode",
