@@ -1,0 +1,216 @@
+/* ------------------------------------------------------------------ */
+/* Scope guard core: types, constants and pure helpers.               */
+/* ------------------------------------------------------------------ */
+
+import path from "node:path";
+
+/**
+ * Scopes por agente: diretório prefixo + extensões permitidas.
+ *
+ * O scope-guard NÃO assume nenhuma estrutura de diretório. Os scopes devem
+ * ser configurados pelo usuário via plugin option `stackScopes` em
+ * opencode.json, tornando o plugin compatível com qualquer projeto.
+ *
+ * Se nenhum scope for informado para um agente, esse agente não fica sujeito
+ * a restrição de diretório/extensão pelo scope-guard.
+ *
+ * Um `dir` vazio restringe apenas por extensão (ex.: docs pode escrever
+ * qualquer .md em qualquer lugar).
+ */
+export interface PluginOptions {
+  concurrencyLimit?: number;
+  loopWindowMs?: number;
+  maxCallsPerTool?: number;
+  maxTotalCalls?: number;
+  /** Scopes por agente: diretório prefixo + extensões permitidas. */
+  stackScopes?: Record<string, { dir: string; exts: string[] }>;
+}
+
+export function resolveOptions(options: unknown): PluginOptions {
+  const globalOptions = (options as PluginOptions) ?? {};
+  return {
+    concurrencyLimit: globalOptions.concurrencyLimit,
+    loopWindowMs: globalOptions.loopWindowMs,
+    maxCallsPerTool: globalOptions.maxCallsPerTool,
+    maxTotalCalls: globalOptions.maxTotalCalls,
+    stackScopes: globalOptions.stackScopes,
+  };
+}
+
+export const LOOP_WINDOW_MS = 60_000; // 1 minute
+export const MAX_CALLS_PER_TOOL = 30; // max calls of the same tool in the window
+export const MAX_TOTAL_CALLS = 200; // max total calls in the window
+export const CONCURRENT_SUBAGENT_LIMIT = 5; // orchestrate subagent limit
+export const STUCK_SLOT_TIMEOUT_MS = 120_000; // 2 minutes
+export const MAX_ERROR_REPORTS = 3;
+
+export const WRITE_TOOLS = ["edit", "write", "patch", "shell"];
+
+/**
+ * Resolve os scopes finais a partir dos scopes informados pelo usuário via
+ * plugin options. Não há defaults com diretórios hardcoded: o usuário deve
+ * configurar os scopes que deseja para cada agente.
+ */
+export function resolveStackScopes(
+  userScopes: Record<string, { dir: string; exts: string[] }> | undefined,
+): Record<string, { dir: string; exts: string[] }> {
+  return userScopes ?? {};
+}
+
+/**
+ * Native policies of the built-in agents, as documented. The host appends the
+ * global rules after these, so a global `edit -> allow` silently defeats them.
+ * Re-applying here restores the documented behaviour.
+ */
+export const BUILTIN_POLICIES: Record<string, { action: string; resource: string; effect: "allow" | "ask" | "deny" }[]> = {
+  build: [{ action: "question", resource: "*", effect: "allow" }],
+  plan: [
+    { action: "question", resource: "*", effect: "allow" },
+    { action: "edit", resource: "*", effect: "deny" },
+    { action: "edit", resource: "~/.opencode/plan/**", effect: "allow" },
+  ],
+  explore: [
+    { action: "*", resource: "*", effect: "deny" },
+    { action: "shell", resource: "*", effect: "allow" },
+    { action: "read", resource: "*", effect: "allow" },
+    { action: "glob", resource: "*", effect: "allow" },
+    { action: "grep", resource: "*", effect: "allow" },
+    { action: "webfetch", resource: "*", effect: "allow" },
+    { action: "websearch", resource: "*", effect: "allow" },
+    { action: "external_directory", resource: "*", effect: "allow" },
+    { action: "read", resource: "*.env", effect: "ask" },
+    { action: "read", resource: "*.env.*", effect: "ask" },
+  ],
+  general: [
+    { action: "question", resource: "*", effect: "deny" },
+    { action: "subagent", resource: "*", effect: "deny" },
+  ],
+  title: [{ action: "*", resource: "*", effect: "deny" }],
+  summary: [{ action: "*", resource: "*", effect: "deny" }],
+};
+
+/**
+ * Set of tools known to the OpenCode host. Any tool outside this list
+ * (e.g., "finish") is invalid and may indicate an execution loop of the
+ * subagent. Both dot and underscore spellings are accepted; handlers
+ * normalize before lookup.
+ */
+export const KNOWN_TOOLS = new Set([
+  "read", "glob", "grep", "webfetch", "websearch",
+  "edit", "write", "patch", "shell", "bash",
+  "subagent",
+  "delegation.spec", "delegation.report", "delegation.receipt",
+  "delegation_spec", "delegation_report", "delegation_receipt",
+  "memory.store", "memory.recall", "memory.forget",
+  "memory_store", "memory_recall", "memory_forget",
+  "memory.checkpoint_save", "memory.checkpoint_list", "memory.checkpoint_restore",
+  "opencode.session_move", "opencode.worktree_create", "opencode.worktree_list",
+  "opencode_session_move", "opencode_worktree_create", "opencode_worktree_list",
+  "opencode.worktree_remove", "opencode.list_mcp_resources",
+  "opencode_worktree_remove", "opencode_list_mcp_resources",
+  "browser.back", "browser.check", "browser.click", "browser.console",
+  "browser.frames", "browser.files.list", "browser.list", "browser.network.list",
+  "browser.trace.start", "browser.trace.stop", "browser.cpu.analyze",
+  "image_generate",
+  "execute",
+  "search",
+  "question",
+  "automation",
+]);
+
+export interface ToolCallRecord {
+  tool: string;
+  timestamp: number;
+}
+
+export interface Rule {
+  action: string;
+  resource: string;
+  effect: "allow" | "ask" | "deny";
+}
+
+export function extensionOf(target: string): string {
+  const clean = target.split("?")[0].split("#")[0];
+  const slash = clean.lastIndexOf("/");
+  const name = slash >= 0 ? clean.slice(slash + 1) : clean;
+  const dot = name.lastIndexOf(".");
+  return dot >= 0 ? name.slice(dot).toLowerCase() : "";
+}
+
+export function normalizePath(target: string): string {
+  // Remove leading ./ or / and normalize
+  let p = target.replace(/^\.\//, "").replace(/^\/+/, "");
+  // Try to extract project-relative path by finding common project markers
+  const markers = [".git/", "package.json", "go.mod", "Cargo.toml", "pyproject.toml"];
+  for (const marker of markers) {
+    const idx = p.indexOf(marker);
+    if (idx >= 0) {
+      // Find the path segment before the marker
+      const beforeMarker = p.slice(0, idx).replace(/\/$/, "");
+      const lastSlash = beforeMarker.lastIndexOf("/");
+      if (lastSlash >= 0) {
+        p = p.slice(lastSlash + 1);
+      }
+      break;
+    }
+  }
+  return p;
+}
+
+export function isInsideScope(target: string, scope: { dir: string; exts: string[] }): boolean {
+  const ext = extensionOf(target);
+  if (!ext) return false;
+  if (!scope.exts.includes(ext)) return false;
+  const normalized = target.replace(/\\/g, "/");
+  const dir = scope.dir.replace(/\/$/, "");
+  // Empty dir means "no directory restriction" — only the extension matters
+  if (!dir) return true;
+  // Match the directory as a path-segment prefix only. A bare `includes`
+  // would falsely allow `plugins/database/x.sql` into the `database/` scope.
+  return normalized === dir || normalized.startsWith(`${dir}/`);
+}
+
+/**
+ * Extract file-write targets from a shell command's redirections (`>`,
+ * `>>`, `>|`) and `tee` calls. Used so `shell` is not a blind spot in the
+ * write-scope check.
+ */
+export function extractWriteTargetsFromShell(command: string): string[] {
+  const targets: string[] = [];
+  const redir = /(?:>>|>\|?)\s*(?:["']([^"']+)["']|(\S+))/g;
+  let m: RegExpExecArray | null;
+  while ((m = redir.exec(command)) !== null) {
+    targets.push(m[1] ?? m[2]);
+  }
+  const tee = /tee\s+(?:["']([^"']+)["']|(\S+))/g;
+  while ((m = tee.exec(command)) !== null) {
+    targets.push(m[1] ?? m[2]);
+  }
+  return targets;
+}
+
+/**
+ * Resolve a target path to a project-relative form so absolute paths
+ * (e.g. /home/user/proj/core/main.go) are matched against stackScopes
+ * which use project-relative prefixes. No absolute or hardcoded directory
+ * is introduced: resolution is always against the runtime working directory.
+ */
+export function resolveTargetPath(target: string): string {
+  let p = target.replace(/\\/g, "/");
+  if (path.isAbsolute(p)) {
+    p = path.relative(process.cwd(), p).replace(/\\/g, "/");
+  }
+  return p;
+}
+
+export function denialMessage(
+  agent: string,
+  scope: { dir: string; exts: string[] },
+  target: string,
+): string {
+  return (
+    `blocked by scope-guard: agent "${agent}" may only modify files under "${scope.dir}" ` +
+    `with extensions ${scope.exts.join(", ")}, but the target was "${target}". ` +
+    `Delegate to the agent that owns this stack, or report the need to the orchestrator.`
+  );
+}

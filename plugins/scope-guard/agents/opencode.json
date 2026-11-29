@@ -1,0 +1,20 @@
+{
+  "gateCommands": {
+    "interface/web/": [
+      "npm run lint"
+    ],
+    "src/": [
+      "npx tsc --noEmit"
+    ]
+  },
+  "ignorePatterns": [
+    "*.test.ts",
+    "node_modules/",
+    "dist/",
+    "*.md"
+  ],
+  "cacheTTLMs": 300000,
+  "debounceMs": 0,
+  "maxBuffer": 10485760,
+  "maxConcurrency": 4
+}

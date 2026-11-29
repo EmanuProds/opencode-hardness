@@ -1,0 +1,97 @@
+import { Plugin } from "@opencode/plugin";
+
+// Re-export core helpers/constants so existing imports keep working.
+export * from "./modules/core.ts";
+export * from "./modules/handlers.ts";
+
+import {
+  WRITE_TOOLS,
+  KNOWN_TOOLS,
+  BUILTIN_POLICIES,
+  LOOP_WINDOW_MS,
+  MAX_CALLS_PER_TOOL,
+  MAX_TOTAL_CALLS,
+  CONCURRENT_SUBAGENT_LIMIT,
+  STUCK_SLOT_TIMEOUT_MS,
+  MAX_ERROR_REPORTS,
+  type ToolCallRecord,
+  type Rule,
+  type PluginOptions,
+  resolveOptions,
+  resolveStackScopes,
+  extensionOf,
+  normalizePath,
+  isInsideScope,
+  extractWriteTargetsFromShell,
+  resolveTargetPath,
+  denialMessage,
+} from "./modules/core.ts";
+import {
+  handlePermissionEvaluate,
+  handleToolBeforeWrite,
+  handleToolBeforeConcurrency,
+  handleToolBeforeReport,
+  handleToolBeforeLoop,
+  handleAgentTransform,
+} from "./modules/handlers.ts";
+
+export {
+  WRITE_TOOLS,
+  KNOWN_TOOLS,
+  isInsideScope,
+  extensionOf,
+  normalizePath,
+  extractWriteTargetsFromShell,
+  resolveTargetPath,
+  denialMessage,
+  resolveOptions,
+  resolveStackScopes,
+};
+export type { ToolCallRecord, Rule, PluginOptions };
+
+/**
+ * Scope guard — the tool-level gate.
+ *
+ * Three enforcement points, in order of strength:
+ *
+ *  1. `ctx.permission.hook("evaluate")` — the official one. The event carries the
+ *     agent and the resources directly, and the host applies the resulting
+ *     effect. This is where an out-of-scope write is denied.
+ *  2. `ctx.tool.hook("execute.before")` — the safety net. It throws, and the
+ *     host turns the throw into a denial before the tool runs.
+ *  3. `ctx.agent.transform` — repairs the host's permission merge order for the
+ *     built-in agents, whose native policies land *before* the global rules and
+ *     can therefore be overridden by them.
+ *
+ * A prompt rule is a suggestion. This is not.
+ */
+
+export default Plugin.define({
+  id: "scope-guard",
+  async setup(ctx) {
+    const options = resolveOptions(ctx.options);
+    const stackScopes = resolveStackScopes(options.stackScopes);
+    const concurrencyLimit = options.concurrencyLimit ?? CONCURRENT_SUBAGENT_LIMIT;
+    const loopWindowMs = options.loopWindowMs ?? LOOP_WINDOW_MS;
+    const maxCallsPerTool = options.maxCallsPerTool ?? MAX_CALLS_PER_TOOL;
+    const maxTotalCalls = options.maxTotalCalls ?? MAX_TOTAL_CALLS;
+
+    // 1. The official gate — check directory + extension.
+    if (ctx.permission?.hook) {
+      await ctx.permission.hook("evaluate", (event) => {
+        return handlePermissionEvaluate(ctx, event, stackScopes);
+      });
+    }
+
+    // 2. The safety net — throws before the tool runs.
+    await ctx.tool.hook("execute.before", async (event) => {
+      await handleToolBeforeWrite(ctx, event, stackScopes);
+      await handleToolBeforeConcurrency(ctx, event, concurrencyLimit);
+      await handleToolBeforeReport(ctx, event);
+      await handleToolBeforeLoop(ctx, event, loopWindowMs, maxCallsPerTool, maxTotalCalls);
+    });
+
+    // 3. Repair the merge order of the built-in agents.
+    await handleAgentTransform(ctx);
+  },
+});
