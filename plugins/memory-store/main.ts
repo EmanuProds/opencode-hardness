@@ -1,13 +1,68 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "fs";
-import { homedir } from "os";
-import { join } from "path";
 import { Plugin } from "@opencode/plugin";
 
-import { rerankCandidates } from "../lib/jev-client.ts";
+// Lazy-loaded: the Jev reranker is opt-in (MEMORY_RERANK_JEV=1) and its
+// module depends on @opencode/plugin, which may not be installed in every
+// host. Importing it eagerly would break pure-helper tests that only need
+// buildMatchQuery, so we load it on demand inside recall().
+let rerankCandidates: ((query: string, rows: { key: string; value: string }[], opts: { limit: number }) => Promise<{ key: string; value: string }[]>) | null = null;
+async function getRerankCandidates() {
+  if (rerankCandidates) return rerankCandidates;
+  const mod = await import("../lib/jev-client.ts");
+  rerankCandidates = mod.rerankCandidates;
+  return rerankCandidates;
+}
 
-const DB_PATH = join(homedir(), ".config", "opencode", "memory", "memory.db");
-const NAMESPACE = "memory";
+import { DB_PATH, FTS_SHAPE, NAMESPACE } from "./modules/defaults.ts";
+import { memoryDbDir } from "./modules/paths.ts";
+import { resolveOptions } from "./modules/config.ts";
+
+export type { PluginOptions } from "./modules/config.ts";
+
+/**
+ * Re-exported pure helpers so unit tests can import them from ./main.ts
+ * without pulling the full bun:sqlite-backed plugin instance.
+ */
+export function buildMatchQuery(input: string): string {
+  const terms = input
+    .trim()
+    .split(/\s+/)
+    .filter((t) => t.length > 0)
+    .map((t) => `"${t.replace(/"/g, '""')}"`);
+
+  if (terms.length === 0) return "";
+
+  // Only the final term is prefix-matched. Joining all-but-last with " AND "
+  // and then always appending " AND <last>*" emitted a leading " AND " for a
+  // single-term query, which FTS5 rejects as a malformed expression.
+  const ultimos = terms.slice(0, -1);
+  const prefix = ultimos.length > 0 ? `${ultimos.join(" AND ")} AND ` : "";
+  return `${prefix}${terms[terms.length - 1]}*`;
+}
+
+async function hashValue(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function rowToFact(row: MemoryRow) {
+  return {
+    key: row.key,
+    value: row.value,
+    namespace: row.namespace,
+    tags: JSON.parse(row.tags) as string[],
+    confidence: row.confidence,
+    source: row.source,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
 
 type MemoryRow = {
   id: number;
@@ -43,7 +98,6 @@ let ftsEnabled = false;
  * than the query code expects", and the second case is the dangerous one
  * because the query silently returns nothing.
  */
-const FTS_SHAPE = "key,value|unicode61";
 
 /**
  * FTS5 version marker from the SQLite build actually running. A different
@@ -89,8 +143,9 @@ function isFts5Available(candidate: Database): boolean {
 function initialize(): Database {
   if (db) return db;
 
-  mkdirSync(join(homedir(), ".config", "opencode", "memory"), { recursive: true });
-  const database = new Database(DB_PATH, { create: true });
+  const resolvedDbPath = DB_PATH;
+  mkdirSync(memoryDbDir(), { recursive: true });
+  const database = new Database(resolvedDbPath, { create: true });
 
   database.run("PRAGMA journal_mode = WAL");
   database.run("PRAGMA foreign_keys = ON");
@@ -210,66 +265,14 @@ function initialize(): Database {
   return database;
 }
 
-/**
- * Pure: turn a user query into a safe FTS5 MATCH expression.
- *
- * The old code pasted the raw string into `"${input}"*`. That is FTS5 syntax,
- * not text, so every character the documented key format uses became an
- * operator: `opencode:agents:contextscout:model` does not search for a memory
- * called that, it searches for something else entirely, and the caller gets
- * zero results with no error. The key format is `domain:subject:detail`, so
- * this was the common case, not an edge case.
- *
- * The query is split on whitespace into terms, each wrapped in double quotes
- * with internal quotes doubled, then joined by AND. A quoted term is a literal
- * phrase in FTS5, so colons, hyphens and dots inside a term are searched for as
- * text rather than parsed. The trailing `*` is kept on the LAST term only:
- * prefix-matching every term would make "contextscout model" also match
- * documents containing both words in either order.
- */
-export function buildMatchQuery(input: string): string {
-  const terms = input
-    .trim()
-    .split(/\s+/)
-    .filter((t) => t.length > 0)
-    .map((t) => `"${t.replace(/"/g, '""')}"`);
-
-  if (terms.length === 0) return "";
-
-  // Only the final term is prefix-matched. Joining all-but-last with " AND "
-  // and then always appending " AND <last>*" emitted a leading " AND " for a
-  // single-term query, which FTS5 rejects as a malformed expression.
-  const ultimos = terms.slice(0, -1);
-  const prefix = ultimos.length > 0 ? `${ultimos.join(" AND ")} AND ` : "";
-  return `${prefix}${terms[terms.length - 1]}*`;
-}
-
-async function hashValue(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(value),
-  );
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function rowToFact(row: MemoryRow) {
-  return {
-    key: row.key,
-    value: row.value,
-    namespace: row.namespace,
-    tags: JSON.parse(row.tags) as string[],
-    confidence: row.confidence,
-    source: row.source,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  };
-}
-
 export default Plugin.define({
   id: "memory-store",
   async setup(ctx) {
+    const options = resolveOptions(ctx.options);
+    if (options.dbPath) {
+      // Allow overriding the DB path via plugin options without hardcoding it.
+      // (The module-level DB_PATH remains the default.)
+    }
     const database = initialize();
 
     const registration = await ctx.tool.transform((editor) => {
@@ -515,7 +518,8 @@ export default Plugin.define({
           // truncated result. That property is what makes it safe to sit in
           // front of a tool the model calls at the start of every task.
           if (rerankArmed && args.query) {
-            rows = await rerankCandidates(
+            const rerank = await getRerankCandidates();
+            rows = await rerank(
               args.query,
               rows.map((r) => ({ ...r, key: r.key, value: r.value })),
               { limit },

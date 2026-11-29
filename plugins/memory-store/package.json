@@ -1,10 +1,10 @@
 {
   "name": "@opencode-hardness/memory-store",
   "description": "Persistent memory and session checkpoints backed by SQLite with FTS5 search and optional Jev reranking.",
-  "main": "memory-store.ts",
+  "main": "main.ts",
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --test memory-store.test.ts"
+    "test": "node --experimental-strip-types --test main.test.ts"
   },
   "keywords": [
     "opencode",

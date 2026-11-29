@@ -17,6 +17,16 @@ Add to your `opencode.json`:
 }
 ```
 
+## Module layout
+
+- `main.ts` — plugin real (`Plugin.define`) plus pure helper `buildMatchQuery`.
+- `main.test.ts` — unit tests for `buildMatchQuery` (imports from `./main.ts`).
+- `modules/config.ts` — plugin options (`PluginOptions`, `resolveOptions`).
+- `modules/defaults.ts` — constants (`NAMESPACE`, `DB_PATH`, `FTS_SHAPE`).
+- `modules/gate.ts` — command execution helpers (reserved).
+- `modules/ignore.ts` — ignore pattern matching (`matchesIgnorePattern`).
+- `modules/paths.ts` — path helpers (`memoryDbDir`).
+
 ## Tools
 
 | Tool | Description |

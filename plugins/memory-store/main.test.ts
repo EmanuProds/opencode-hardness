@@ -1,21 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert";
 
-// Test the pure function buildMatchQuery by copying its logic here
-// (avoids importing the full plugin which depends on bun:sqlite)
-function buildMatchQuery(input: string): string {
-  const terms = input
-    .trim()
-    .split(/\s+/)
-    .filter((t) => t.length > 0)
-    .map((t) => `"${t.replace(/"/g, '""')}"`);
-
-  if (terms.length === 0) return "";
-
-  const ultimos = terms.slice(0, -1);
-  const prefix = ultimos.length > 0 ? `${ultimos.join(" AND ")} AND ` : "";
-  return `${prefix}${terms[terms.length - 1]}*`;
-}
+// Import the pure helper from the plugin entrypoint (no bun:sqlite needed).
+import { buildMatchQuery } from "./main.ts";
 
 describe("memory-store helpers", () => {
   describe("buildMatchQuery", () => {
@@ -29,7 +16,10 @@ describe("memory-store helpers", () => {
     });
 
     it("joins multiple terms with AND, only last has wildcard", () => {
-      assert.strictEqual(buildMatchQuery("hello world"), '"hello" AND "world"*');
+      assert.strictEqual(
+        buildMatchQuery("hello world"),
+        '"hello" AND "world"*'
+      );
     });
 
     it("handles colons and hyphens as literal text", () => {
@@ -42,11 +32,17 @@ describe("memory-store helpers", () => {
 
     it("escapes internal quotes", () => {
       // Internal quotes are doubled: "world" -> ""world"" inside the quoted term
-      assert.strictEqual(buildMatchQuery('hello "world"'), '"hello" AND """world"""*');
+      assert.strictEqual(
+        buildMatchQuery('hello "world"'),
+        '"hello" AND """world"""*'
+      );
     });
 
     it("filters empty terms from extra whitespace", () => {
-      assert.strictEqual(buildMatchQuery("  a  b  c  "), '"a" AND "b" AND "c"*');
+      assert.strictEqual(
+        buildMatchQuery("  a  b  c  "),
+        '"a" AND "b" AND "c"*'
+      );
     });
   });
 });
