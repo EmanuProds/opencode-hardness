@@ -1,11 +1,10 @@
 import { Plugin } from "@opencode/plugin";
-import { existsSync, statSync } from "node:fs";
 
-import { findRepoRoot } from "./modules/paths.ts";
-import { runCommand } from "./modules/gate.ts";
+import { findRepoRoot, getGraphAge, type PluginOptions, type GraphState } from "./modules/core.ts";
+import { handlePreDelegationCheck, handlePostDelegationReminder } from "./modules/handlers.ts";
 
-export { findRepoRoot } from "./modules/paths.ts";
-export type { PluginOptions } from "./modules/config.ts";
+export { findRepoRoot, getGraphAge } from "./modules/core.ts";
+export type { PluginOptions, GraphState } from "./modules/core.ts";
 
 /**
  * Graphify navigator — ensures the knowledge graph is available and up-to-date.
@@ -23,80 +22,15 @@ export type { PluginOptions } from "./modules/config.ts";
  * The actual create/update must be done by the AI invoking /graphify.
  */
 
-export function getGraphAge(repoRoot: string): {
-  exists: boolean;
-  mtime: Date | null;
-  stale: boolean;
-} {
-  const graphPath = repoRoot + "/graphify-out/graph.json";
-  if (!existsSync(graphPath)) {
-    return { exists: false, mtime: null, stale: true };
-  }
-  const stat = statSync(graphPath);
-  const mtime = stat.mtime;
-
-  // Check if graph is older than latest git commit
-  let stale = false;
-  try {
-    const latestCommit = runCommand("git log -1 --format=%ct", repoRoot);
-    if (latestCommit) {
-      const commitTime = new Date(parseInt(latestCommit) * 1000);
-      stale = mtime < commitTime;
-    }
-  } catch {
-    // Can't determine git state, assume not stale
-    stale = false;
-  }
-
-  return { exists: true, mtime, stale };
-}
-
 export default Plugin.define({
   id: "graphify-navigator",
   async setup(ctx) {
+    const options = (ctx.options as PluginOptions ?? {});
+
     // 1. Pre-delegation: check graphify state when a task is spawned.
-    await ctx.tool.hook("execute.before", async (event) => {
-      if (event.tool !== "task") return;
-
-      const repoRoot = findRepoRoot(process.cwd());
-      if (!repoRoot) return;
-
-      const state = getGraphAge(repoRoot);
-      if (!state.exists) {
-        await ctx.session.log?.({
-          level: "warn",
-          message:
-            "graphify-navigator: graphify-out/graph.json not found. " +
-            "Run /graphify to create the knowledge graph before delegating tasks. " +
-            "Subagents will use grep/glob instead of graphify query for navigation.",
-        });
-        return;
-      }
-
-      if (state.stale) {
-        await ctx.session.log?.({
-          level: "warn",
-          message:
-            `graphify-navigator: graph.json is stale (last updated ${state.mtime?.toISOString()}). ` +
-            "Run /graphify --update before delegating to ensure accurate navigation.",
-        });
-      }
-    });
+    await handlePreDelegationCheck(ctx, options);
 
     // 2. Post-delegation: remind to update graphify after a subagent delivers a receipt.
-    await ctx.tool.hook("execute.after", async (event) => {
-      if (event.status !== "completed") return;
-      if (event.tool !== "delegation_report" && event.tool !== "delegation.report") return;
-
-      const repoRoot = findRepoRoot(process.cwd());
-      if (!repoRoot) return;
-
-      await ctx.session.log?.({
-        level: "info",
-        message:
-          "graphify-navigator: task completed. Run /graphify --update to keep the " +
-          "knowledge graph current for the next delegation.",
-      });
-    });
+    await handlePostDelegationReminder(ctx);
   },
 });
