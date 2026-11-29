@@ -4,6 +4,8 @@ Runs the appropriate domain gate command(s) automatically after every file write
 
 ## Install
 
+The plugin is auto-discovered by OpenCode when placed in `~/.config/opencode/plugins/`. No `server.js` entrypoint is needed.
+
 Add to your `opencode.json`:
 
 ```json
@@ -12,38 +14,50 @@ Add to your `opencode.json`:
     {
       "package": "file:///path/to/opencode-hardness/plugins/post-edit-validate",
       "options": {
-        "projectRoot": "/path/to/project",
-        "gateCommands": {
-          "contracts/": "make contracts-lint",
-          "core/": ["cd core && go fmt ./...", "cd core && go vet ./...", "cd core && go build ./..."],
-          "interface/web/": ["cd interface/web && npm run build", "cd interface/web && npm run lint"],
-          "database/": "cd database/sqlc && sqlc diff && sqlc vet"
-        },
+        "gateCommands": {},
         "timeoutMs": 120000,
         "ignorePatterns": ["*.test.ts", "node_modules/", "dist/", "*.md"],
         "cacheTTLMs": 300000,
-        "debounceMs": 500
+        "debounceMs": 0,
+        "maxBuffer": 10485760,
+        "maxConcurrency": 4
       }
     }
   ]
 }
 ```
 
-## Default Gate Commands
+## Per-project configuration (`./agents/opencode.json`)
 
-| Domain | Command(s) |
-|--------|-----------|
-| `contracts/` | `make contracts-lint` |
-| `core/` | `cd core && go fmt ./...`, `cd core && go vet ./...`, `cd core && go build ./...` |
-| `interface/web/` | `cd interface/web && npm run build`, `cd interface/web && npm run lint` |
-| `database/` | `cd database/sqlc && sqlc diff && sqlc vet` |
+The plugin is project-root aware: it detects the project root from the edited file's directory (searching upward for `.git/`, `package.json`, `go.mod`, `Cargo.toml`, `pyproject.toml`) and reads `./agents/opencode.json` there. If that file does not exist, the plugin creates it automatically with `gateCommands` derived from the detected project markers:
+
+| Marker | Generated gate commands |
+|--------|------------------------|
+| `package.json` | `interface/web/` → `npm run lint`; `src/` → `npx tsc --noEmit` |
+| `go.mod` | `core/` → `go fmt ./...`, `go vet ./...`, `go build ./...` |
+| `Cargo.toml` | `src/` → `cargo fmt`, `cargo clippy`, `cargo build` |
+| `pyproject.toml` | `src/` → `ruff check`, `ruff format --check`, `mypy .` |
+
+Project-local config overrides global `opencode.json` options (merged, local wins).
+
+## File structure
+
+```
+plugins/post-edit-validate/
+├── main.ts                  → Plugin.define() (export default)
+├── main.test.ts             → unit tests
+├── modules/
+│   ├── core.ts              → types, constants, pure helpers
+│   └── handlers.ts          → gate execution, delegation integration
+└── README.md
+```
 
 ## Options
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `projectRoot` | string | auto-detected | Project root directory |
-| `gateCommands` | object | see table | Map of domain prefix to command(s) (string or array) |
+| `gateCommands` | object | see table above | Map of domain prefix to command(s) (string or array) |
 | `timeoutMs` | number | 120000 | Default timeout in ms per command |
 | `ignorePatterns` | string[] | [] | Glob-like suffix/prefix patterns to skip |
 | `cacheTTLMs` | number | 300000 | Content cache TTL in ms per file (0 = disabled) |
@@ -59,7 +73,7 @@ Add to your `opencode.json`:
 - **Ignore patterns**: Skip files matching suffix/prefix patterns (e.g., `*.test.ts`, `node_modules/`).
 - **Debounce**: Group rapid successive edits into a single gate run (blocking, errors propagate).
 - **Absolute paths**: Project root is detected on the filesystem, so absolute edited paths work.
-- **Custom domains**: Domain detection uses the configured `gateCommands` keys, not only the defaults.
+- **Custom domains**: Domain detection uses the configured `gateCommands` keys.
 - **Detailed errors**: Failed gates surface stdout/stderr and exit code to the subagent.
 - **Real glob ignore**: `ignorePatterns` supports full glob syntax when `minimatch` is available.
 - **Per-domain cache TTL**: Override cache TTL per domain via `cacheTTLByDomain`.
