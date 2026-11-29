@@ -23,7 +23,6 @@ describe("memory-store helpers", () => {
     });
 
     it("handles colons and hyphens as literal text", () => {
-      // The key format domain:subject:detail should be searchable as text
       assert.strictEqual(
         buildMatchQuery("opencode:agents:contextscout"),
         '"opencode:agents:contextscout"*'
@@ -31,7 +30,6 @@ describe("memory-store helpers", () => {
     });
 
     it("escapes internal quotes", () => {
-      // Internal quotes are doubled: "world" -> ""world"" inside the quoted term
       assert.strictEqual(
         buildMatchQuery('hello "world"'),
         '"hello" AND """world"""*'

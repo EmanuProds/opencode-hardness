@@ -104,6 +104,7 @@ export const KNOWN_TOOLS = new Set([
   "memory.store", "memory.recall", "memory.forget",
   "memory_store", "memory_recall", "memory_forget",
   "memory.checkpoint_save", "memory.checkpoint_list", "memory.checkpoint_restore",
+  "memory_checkpoint_save", "memory_checkpoint_list", "memory_checkpoint_restore",
   "opencode.session_move", "opencode.worktree_create", "opencode.worktree_list",
   "opencode_session_move", "opencode_worktree_create", "opencode_worktree_list",
   "opencode.worktree_remove", "opencode.list_mcp_resources",

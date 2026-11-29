@@ -4,7 +4,7 @@
   "main": "main.ts",
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --test main.test.ts"
+    "test": "bun test"
   },
   "keywords": [
     "opencode",
@@ -19,6 +19,6 @@
     "@opencode/plugin": ">=2.0.0"
   },
   "dependencies": {
-    "bun:sqlite": "*"
+    "minimatch": "*"
   }
 }

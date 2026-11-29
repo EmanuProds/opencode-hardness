@@ -4,58 +4,55 @@ Persistent memory and session checkpoints for OpenCode, backed by SQLite with FT
 
 ## Install
 
-Add to your `opencode.json`:
-
-```json
-{
-  "plugins": [
-    {
-      "package": "file:///path/to/opencode-hardness/plugins/memory-store",
-      "options": {}
-    }
-  ]
-}
-```
+The plugin is auto-discovered via its entrypoint in `~/.config/opencode/plugins/memory-store.ts`. No `plugins` section in `opencode.json` is required (adding one risks double-loading).
 
 ## Module layout
 
-- `main.ts` — plugin real (`Plugin.define`) plus pure helper `buildMatchQuery`.
+- `main.ts` — plugin real (`Plugin.define`) plus pure helper `buildMatchQuery` re-exported.
 - `main.test.ts` — unit tests for `buildMatchQuery` (imports from `./main.ts`).
-- `modules/config.ts` — plugin options (`PluginOptions`, `resolveOptions`).
-- `modules/defaults.ts` — constants (`NAMESPACE`, `DB_PATH`, `FTS_SHAPE`).
-- `modules/gate.ts` — command execution helpers (reserved).
-- `modules/ignore.ts` — ignore pattern matching (`matchesIgnorePattern`).
-- `modules/paths.ts` — path helpers (`memoryDbDir`).
+- `integration.test.ts` — integration tests for store/recall/forget/checkpoint/TTL.
+- `modules/core.ts` — types, constants, helpers puros (`NAMESPACE`, `DB_PATH`, `FTS_SHAPE`, `MEMORY_DB_DIR`, `PluginOptions`, `resolveOptions`, `buildMatchQuery`, `hashValue`, `rowToFact`, `MemoryRow`, `CheckpointRow`).
+- `modules/handlers.ts` — lógica de execução (`MemoryHandlers`: store, recall, forget, checkpoint_save, checkpoint_list, checkpoint_restore).
+- `lib/jev-client.ts` — Jev (System One) reranker opcional, fail-closed (carregado apenas quando `MEMORY_RERANK_JEV=1`).
 
 ## Tools
 
 | Tool | Description |
-|------|-------------|
-| `memory.store` | Store a durable fact with key, value, namespace, tags, confidence. Refuses to overwrite divergent values unless `overwrite=true`. |
-| `memory.recall` | Retrieve facts by free-text query (FTS5), namespace, or both. Optional Jev reranking via `MEMORY_RERANK_JEV=1`. |
+|---|---|
+| `memory.store` | Store a durable fact with key, value, namespace, tags, confidence. Refuses to overwrite divergent values unless `overwrite=true`. Supports `ttlSeconds` for expiry. |
+| `memory.recall` | Retrieve facts by free-text query (FTS5), namespace, or both. Expired facts (ttlSeconds) are excluded. Optional Jev reranking via `MEMORY_RERANK_JEV=1`. |
 | `memory.forget` | Delete a stored fact by key and namespace. |
 | `memory.checkpoint_save` | Persist a session checkpoint (name, summary, payload). |
 | `memory.checkpoint_list` | List checkpoints, newest first. |
-| `memory.checkpoint_restore` | Retrieve full checkpoint payload by name. |
+| `memory.checkpoint_restore` | Retrieve full checkpoint payload by name. Returns parsed JSON payload when possible. |
 
 ## Features
 
 - **SQLite + FTS5**: Full-text search across keys and values with proper MATCH syntax.
 - **Conflict handling**: `store` detects divergent values and requires explicit `overwrite=true`.
 - **Content hashing**: SHA-256 of values detects actual changes vs idempotent writes.
+- **TTL expiration**: `ttlSeconds` marks facts for automatic exclusion from `recall` after expiry.
 - **Checkpoints**: Session state persisted as JSON with working directory tracking.
-- **Jev reranking** (opt-in): Set `MEMORY_RERANK_JEV=1` and provide `OPENCODE_ZEN_API_KEY` to rerank recall results with TypeSafe's System One model.
+- **Jev reranking** (opt-in): Set `MEMORY_RERANK_JEV=1` and provide `OPENCODE_ZEN_API_KEY` to rerank recall results with TypeSafe's System One model. Safe: only reorders, never truncates; degrades to FTS5 on failure.
 
 ## Database
 
 Location: `~/.config/opencode/memory/memory.db`
 
 Tables:
-- `memories` — facts with key, value, namespace, tags, confidence, source, timestamps
+- `memories` — facts with key, value, namespace, tags, confidence, source, timestamps, expires_at
 - `memories_fts` — FTS5 virtual table for full-text search
 - `checkpoints` — session checkpoints
 - `memory_conflicts` — audit log of overwritten values
 - `memory_meta` — schema version tracking (FTS shape + SQLite version)
+
+## Plugin options
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `dbPath` | string | `~/.config/opencode/memory/memory.db` | Caminho alternativo para o banco SQLite |
+| `ftsEnabled` | boolean | `true` (se FTS5 disponível) | Ativa/desativa índice FTS5 |
+| `ttlSeconds` | number | — | TTL global padrão para fatos (segundos) |
 
 ## Reranker (optional)
 
@@ -63,8 +60,6 @@ Tables:
 export MEMORY_RERANK_JEV=1
 export OPENCODE_ZEN_API_KEY=your_key
 ```
-
-The reranker is safe: it only reorders, never truncates. A failed/unavailable call degrades to FTS5 order.
 
 ## License
 
