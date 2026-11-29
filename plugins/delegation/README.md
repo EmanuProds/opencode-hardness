@@ -6,9 +6,11 @@ Copy of the `delegation` plugin for OpenCode.
 
 | File | Purpose |
 |------|---------|
-| `delegation.ts` | Plugin source with all improvements applied |
-| `delegation.test.ts` | Unit tests for pure helper functions |
-| `delegation.original.ts` | Original copy from `~/.config/opencode/plugins/delegation.ts` |
+| `main.ts` | Plugin source with all improvements applied (`Plugin.define`) |
+| `main.test.ts` | Unit tests for pure helpers + handler integration tests |
+| `modules/core.ts` | Core types, constants, pure helpers |
+| `modules/handlers.ts` | Hook handlers exported for testing |
+| `test-helpers.ts` | Mock host context for handler tests |
 | `README.md` | This document |
 
 ## 1. What the plugin does (validation)
@@ -95,6 +97,36 @@ This means `delegation` should be treated as a **local/custom plugin**, not a dr
 | What it guarantees | Artifact shape + receipt delivery | Write scope + concurrency + no loops | Graph availability/freshness | Gate passes after every write |
 | Trust model | Receipt from subagent, not host | Host permission decisions | AI-run graphify command | Host-side gate execution |
 | Session-scoped state | Yes (`ctx.storage`) | Yes (`ctx.storage`) | No (filesystem/git) | No |
+
+## ## 7. Agent scope
+
+Delegation only functions inside the orchestration workflow. The built-in
+`build` and `plan` agents are denied `delegation_spec`, `delegation_report`
+and `delegation_receipt` (via `agent.transform`), and every hook is a no-op for
+them, so they stay completely intact.
+
+Helpers: `isOrchestrationAgent(agent)`, `isDelegationEnabled(agent)`.
+
+## 8. Module layout
+
+- `main.ts` — plugin real (`Plugin.define`).
+- `main.test.ts` — testes de unidade e integração (importa de `./main.ts` e `./modules/handlers.ts`).
+- `test-helpers.ts` — `createMockContext` for handler tests.
+- `modules/core.ts` — types (`Spec`, `Receipt`), constants, pure helpers, `resolveSpec`, `validateContextMap`.
+- `modules/handlers.ts` — `handleShapeCheck`, `handleReviewTrigger`, `handleMandatoryReview`, `handleReceiptValidation` (exported for testing).
+
+## 9. Protocol versioning
+
+Every `Spec` and `Receipt` carries a `version` field (`PROTOCOL_VERSION = 1`).
+
+## 10. Manual regression checklist
+
+1. `build` agent calling `delegation_spec` → denied with "not available in the build agent".
+2. `plan` agent → same.
+3. `orchestrate` agent calling `delegation_spec` → spec recorded.
+4. Subagent delivering `delegation_report` missing required ids → blocked.
+5. Subagent delivering report with valid data → receipt recorded and readable via `delegation_receipt`.
+6. After an implementation report, delegating again to an implementation agent → blocked until `review`.
 
 ## 6. How to use (orchestrator flow)
 
