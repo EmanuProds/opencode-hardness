@@ -24,6 +24,17 @@ export interface PluginOptions {
   maxTotalCalls?: number;
   /** Scopes por agente: diretório prefixo + extensões permitidas. */
   stackScopes?: Record<string, { dir: string; exts: string[] }>;
+  /**
+   * Caminhos (glob patterns) que nenhum agente pode acessar para leitura ou
+   * escrita. Exemplos: ~/.ssh/**, ~/.config/opencode/secrets/**, ~/.aws/**,
+   * *.env, *.pem, *.key.
+   */
+  denySecretPaths?: string[];
+  /**
+   * Padrões regex de conteúdo proibido (secrets hardcoded). Se um arquivo
+   * conter qualquer um desses padrões, acesso é negado.
+   */
+  denySecretContent?: string[];
 }
 
 export function resolveOptions(options: unknown): PluginOptions {
@@ -34,6 +45,8 @@ export function resolveOptions(options: unknown): PluginOptions {
     maxCallsPerTool: globalOptions.maxCallsPerTool,
     maxTotalCalls: globalOptions.maxTotalCalls,
     stackScopes: globalOptions.stackScopes,
+    denySecretPaths: globalOptions.denySecretPaths,
+    denySecretContent: globalOptions.denySecretContent,
   };
 }
 
@@ -45,6 +58,59 @@ export const STUCK_SLOT_TIMEOUT_MS = 120_000; // 2 minutes
 export const MAX_ERROR_REPORTS = 3;
 
 export const WRITE_TOOLS = ["edit", "write", "patch", "shell"];
+export const READ_TOOLS = ["read", "glob", "grep"];
+
+/**
+ * Caminhos (glob patterns) que nenhum agente pode acessar para leitura ou
+ * escrita. Se nenhum `denySecretPaths` for fornecido pelo usuário, esses
+ * padrões são usados como defaults.
+ */
+export const DEFAULT_SECRET_PATH_PATTERNS: string[] = [
+  "~/.ssh/**",
+  "~/.config/opencode/secrets/**",
+  "~/.aws/**",
+  "*.env",
+  "*.env.*",
+  "*.env.local",
+  "*.pem",
+  "*.key",
+  "*.key.*",
+  "id_rsa",
+  "id_ed25519",
+  "id_ecdsa",
+  "id_dsa",
+  "*.crt",
+  "*.p12",
+  "*.pfx",
+];
+
+/**
+ * Padrões regex de conteúdo proibido (secrets hardcoded). Se nenhum
+ * `denySecretContent` for fornecido pelo usuário, esses padrões são usados
+ * como defaults.
+ */
+export const DEFAULT_SECRET_CONTENT_PATTERNS: RegExp[] = [
+  // AWS Access Key ID
+  /AKIA[0-9A-Z]{16}/,
+  // AWS Secret Access Key (com contexto de palavra-chave)
+  /(?:aws[_ ]?secret[_ ]?access[_ ]?key|aws_secret_key|secret_key)\s*[:=]\s*["']?[A-Za-z0-9/+=]{40}["']?/i,
+  // OpenAI API key
+  /sk-proj-[a-zA-Z0-9_-]{80,}/,
+  /sk-[a-zA-Z0-9]{48}/,
+  // Anthropic API key
+  /sk-ant-[a-zA-Z0-9\-_]{90,}/,
+  // GitHub PAT
+  /gh[pousr]_[a-zA-Z0-9_]{36,}/,
+  /github_pat_[a-zA-Z0-9]{82}/,
+  // Stripe live secret key
+  /sk_live_[a-zA-Z0-9]{24,}/,
+  // Google API key
+  /AIza[0-9A-Za-z\-_]{35}/,
+  // Private keys (PEM) - space after each alternative
+  /-----BEGIN (RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY( BLOCK)?-----/,
+  // Generic secret assignments (api_key, password, token, etc.)
+  /(api[_ ]?key|api[_ ]?secret|secret[_ ]?key|password|passwd|pwd|auth[_ ]?token|access[_ ]?token|private[_ ]?key)\s*[:=]\s*["'][^"']{8,}["']/i,
+];
 
 /**
  * Resolve os scopes finais a partir dos scopes informados pelo usuário via
@@ -55,6 +121,105 @@ export function resolveStackScopes(
   userScopes: Record<string, { dir: string; exts: string[] }> | undefined,
 ): Record<string, { dir: string; exts: string[] }> {
   return userScopes ?? {};
+}
+
+/**
+ * Resolve os padrões de caminho proibido a partir das opções do usuário.
+ * Se nenhum for fornecido, usa os defaults.
+ */
+export function resolveSecretPathPatterns(
+  userPatterns: string[] | undefined,
+): string[] {
+  return userPatterns ?? DEFAULT_SECRET_PATH_PATTERNS;
+}
+
+/**
+ * Resolve os padrões de conteúdo proibido a partir das opções do usuário.
+ * Se nenhum for fornecido, usa os defaults.
+ */
+export function resolveSecretContentPatterns(
+  userPatterns: string[] | undefined,
+): RegExp[] {
+  if (userPatterns) {
+    return userPatterns.map((p) => new RegExp(p));
+  }
+  return [...DEFAULT_SECRET_CONTENT_PATTERNS];
+}
+
+/**
+ * Verifica se um caminho corresponde a qualquer padrão proibido de secret.
+ * Suporta `**` (qualquer subdiretório) e `*` (qualquer caractere exceto /).
+ * Resolve `~` para o diretório home do usuário.
+ */
+export function matchesSecretPath(target: string, patterns: string[]): boolean {
+  const homedir = process.env.HOME || process.env.USERPROFILE || "";
+  const normalized = target
+    .replace(/\\/g, "/")
+    .replace(/^~(\/|$)/, homedir + "$1");
+  for (const pattern of patterns) {
+    const regex = globToRegex(pattern.replace(/^~(\/|$)/, homedir + "$1"));
+    if (regex.test(normalized)) return true;
+  }
+  return false;
+}
+
+/**
+ * Converte um glob pattern simples para RegExp. Suporta `*` e `**`.
+ */
+function globToRegex(glob: string): RegExp {
+  let regex = "^";
+  let i = 0;
+  while (i < glob.length) {
+    if (glob[i] === "*" && glob[i + 1] === "*") {
+      // `**` — qualquer coisa incluindo /
+      regex += ".*";
+      i += 2;
+      if (glob[i] === "/") i++;
+    } else if (glob[i] === "*") {
+      // `*` — qualquer coisa exceto /
+      regex += "[^/]*";
+      i++;
+    } else if (glob[i] === "?") {
+      regex += "[^/]";
+      i++;
+    } else if (".^$+{}[]()|\\".includes(glob[i])) {
+      regex += "\\" + glob[i];
+      i++;
+    } else {
+      regex += glob[i];
+      i++;
+    }
+  }
+  regex += "$";
+  return new RegExp(regex);
+}
+
+/**
+ * Verifica se um conteúdo de texto contém qualquer padrão proibido de secret.
+ */
+export function matchesSecretContent(
+  content: string,
+  patterns: RegExp[],
+): { matched: boolean; pattern: string } | null {
+  for (const pattern of patterns) {
+    if (pattern.test(content)) {
+      return { matched: true, pattern: pattern.source };
+    }
+  }
+  return null;
+}
+
+export function denialSecretMessage(
+  agent: string,
+  target: string,
+  type: "path" | "content",
+): string {
+  const kind = type === "path" ? "caminho" : "conteúdo";
+  return (
+    `blocked by scope-guard: agent "${agent}" is not allowed to access ` +
+    `secret ${kind} "${target}". ` +
+    `No agent may read or write secrets. Stop and report to the orchestrator.`
+  );
 }
 
 /**
@@ -215,3 +380,5 @@ export function denialMessage(
     `Delegate to the agent that owns this stack, or report the need to the orchestrator.`
   );
 }
+
+export type { ToolCallRecord, Rule, PluginOptions };

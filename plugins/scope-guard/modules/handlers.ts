@@ -5,6 +5,7 @@
 
 import {
   WRITE_TOOLS,
+  READ_TOOLS,
   KNOWN_TOOLS,
   BUILTIN_POLICIES,
   LOOP_WINDOW_MS,
@@ -21,6 +22,11 @@ import {
   resolveTargetPath,
   denialMessage,
   resolveStackScopes,
+  resolveSecretPathPatterns,
+  resolveSecretContentPatterns,
+  matchesSecretPath,
+  matchesSecretContent,
+  denialSecretMessage,
 } from "./core.ts";
 
 type SessionGet = (args: { sessionID: string }) => Promise<{ agent?: string; parentID?: string } | undefined>;
@@ -80,6 +86,94 @@ export async function handlePermissionEvaluate(
   if (outside.length === 0) return;
   event.effect = "deny";
   event.message = denialMessage(event.agent ?? "", scope, outside[0]);
+}
+
+/**
+ * 1b. Secret access — deny read/write of secret paths and content.
+ * Applies to ALL agents (no agent may touch secrets). Blocks immediately
+ * with an error. Checked both in permission.hook (path-level) and
+ * tool.hook (path + content-level).
+ */
+export async function handleSecretAccess(
+  ctx: CtxLike,
+  event: EvaluateEvent | ToolEvent,
+  secretPaths: string[],
+  secretContents: RegExp[],
+  isPermissionEvent: boolean,
+): Promise<void> {
+  // Collect target paths from the event.
+  let targets: string[] = [];
+  if (isPermissionEvent) {
+    const ev = event as EvaluateEvent;
+    targets = (ev.resources ?? []).map(resolveTargetPath);
+  } else {
+    const ev = event as ToolEvent;
+    if (!WRITE_TOOLS.includes(ev.tool) && !READ_TOOLS.includes(ev.tool)) return;
+    const input = ev.input;
+    if (!input) return;
+    if (ev.tool === "shell") {
+      const command = typeof input.command === "string" ? input.command : "";
+      targets = extractWriteTargetsFromShell(command);
+    } else {
+      const target =
+        typeof input.filePath === "string"
+          ? input.filePath
+          : typeof input.path === "string"
+            ? input.path
+            : undefined;
+      if (target) targets = [target];
+    }
+    targets = targets.map(resolveTargetPath);
+  }
+
+  // 1. Check paths against secret path patterns.
+  for (const target of targets) {
+    if (matchesSecretPath(target, secretPaths)) {
+      const agent =
+        (event as EvaluateEvent).agent ??
+        (event as ToolEvent).agent ??
+        "unknown";
+      throw new Error(denialSecretMessage(agent, target, "path"));
+    }
+  }
+
+  // 2. For write operations, check content against secret content patterns.
+  if (!isPermissionEvent) {
+    const ev = event as ToolEvent;
+    if (!WRITE_TOOLS.includes(ev.tool)) return;
+    const input = ev.input;
+    if (!input) return;
+    let content = "";
+    if (ev.tool === "shell") {
+      const command = typeof input.command === "string" ? input.command : "";
+      content = command;
+    } else if (ev.tool === "write") {
+      content = typeof input.content === "string" ? input.content : "";
+    } else if (ev.tool === "edit") {
+      content =
+        typeof input.newStr === "string"
+          ? input.newStr
+          : typeof input.new_text === "string"
+            ? input.new_text
+            : "";
+    } else if (ev.tool === "patch") {
+      content = typeof input.patch === "string" ? input.patch : "";
+    }
+    if (content) {
+      const match = matchesSecretContent(content, secretContents);
+      if (match) {
+        const agent =
+          (event as EvaluateEvent).agent ??
+          (event as ToolEvent).agent ??
+          "unknown";
+        throw new Error(
+          `blocked by scope-guard: agent "${agent}" attempted to write ` +
+            `secret content matching pattern "${match.pattern}". ` +
+            `No agent may write secrets. Stop and report to the orchestrator.`,
+        );
+      }
+    }
+  }
 }
 
 /**

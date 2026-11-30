@@ -6,6 +6,7 @@ export * from "./modules/handlers.ts";
 
 import {
   WRITE_TOOLS,
+  READ_TOOLS,
   KNOWN_TOOLS,
   BUILTIN_POLICIES,
   LOOP_WINDOW_MS,
@@ -19,6 +20,8 @@ import {
   type PluginOptions,
   resolveOptions,
   resolveStackScopes,
+  resolveSecretPathPatterns,
+  resolveSecretContentPatterns,
   extensionOf,
   normalizePath,
   isInsideScope,
@@ -28,6 +31,7 @@ import {
 } from "./modules/core.ts";
 import {
   handlePermissionEvaluate,
+  handleSecretAccess,
   handleToolBeforeWrite,
   handleToolBeforeConcurrency,
   handleToolBeforeReport,
@@ -37,6 +41,7 @@ import {
 
 export {
   WRITE_TOOLS,
+  READ_TOOLS,
   KNOWN_TOOLS,
   isInsideScope,
   extensionOf,
@@ -46,6 +51,8 @@ export {
   denialMessage,
   resolveOptions,
   resolveStackScopes,
+  resolveSecretPathPatterns,
+  resolveSecretContentPatterns,
 };
 export type { ToolCallRecord, Rule, PluginOptions };
 
@@ -71,6 +78,8 @@ export default Plugin.define({
   async setup(ctx) {
     const options = resolveOptions(ctx.options);
     const stackScopes = resolveStackScopes(options.stackScopes);
+    const secretPaths = resolveSecretPathPatterns(options.denySecretPaths);
+    const secretContents = resolveSecretContentPatterns(options.denySecretContent);
     const concurrencyLimit = options.concurrencyLimit ?? CONCURRENT_SUBAGENT_LIMIT;
     const loopWindowMs = options.loopWindowMs ?? LOOP_WINDOW_MS;
     const maxCallsPerTool = options.maxCallsPerTool ?? MAX_CALLS_PER_TOOL;
@@ -81,10 +90,27 @@ export default Plugin.define({
       await ctx.permission.hook("evaluate", (event) => {
         return handlePermissionEvaluate(ctx, event, stackScopes);
       });
+      // 1b. Secret access — deny read/write of secret paths (all agents).
+      await ctx.permission.hook("evaluate", (event) => {
+        return handleSecretAccess(
+          ctx,
+          event,
+          secretPaths,
+          secretContents,
+          true,
+        );
+      });
     }
 
     // 2. The safety net — throws before the tool runs.
     await ctx.tool.hook("execute.before", async (event) => {
+      await handleSecretAccess(
+        ctx,
+        event,
+        secretPaths,
+        secretContents,
+        false,
+      );
       await handleToolBeforeWrite(ctx, event, stackScopes);
       await handleToolBeforeConcurrency(ctx, event, concurrencyLimit);
       await handleToolBeforeReport(ctx, event);

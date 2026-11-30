@@ -7,6 +7,13 @@ import scopeGuardPlugin, {
   normalizePath,
   isInsideScope,
   KNOWN_TOOLS,
+  matchesSecretPath,
+  matchesSecretContent,
+  denialSecretMessage,
+  resolveSecretPathPatterns,
+  resolveSecretContentPatterns,
+  DEFAULT_SECRET_PATH_PATTERNS,
+  DEFAULT_SECRET_CONTENT_PATTERNS,
 } from "./main.ts";
 
 // Escopos de teste (não dependem de defaults hardcoded do plugin).
@@ -436,5 +443,173 @@ describe("scope-guard hooks (mock ctx)", () => {
       (p: any) => p.action === "edit" && p.effect === "deny",
     );
     assert.ok(hasDenyEdit, "plan edit-deny policy should be re-applied");
+  });
+});
+
+describe("scope-guard secret blocking (helpers)", () => {
+  const secretPaths = resolveSecretPathPatterns(undefined);
+  const secretContents = resolveSecretContentPatterns(undefined);
+
+  describe("matchesSecretPath", () => {
+    it("blocks ~/.ssh/** paths", () => {
+      assert.ok(matchesSecretPath("~/.ssh/id_rsa", secretPaths));
+      assert.ok(matchesSecretPath("~/.ssh/id_ed25519", secretPaths));
+      const home = process.env.HOME || process.env.USERPROFILE || "";
+      assert.ok(matchesSecretPath(`${home}/.ssh/config`, secretPaths));
+    });
+
+    it("blocks ~/.config/opencode/secrets/** paths", () => {
+      assert.ok(
+        matchesSecretPath("~/.config/opencode/secrets/api.key", secretPaths),
+      );
+      assert.ok(
+        matchesSecretPath(
+          "~/.config/opencode/secrets/prod/database.yml",
+          secretPaths,
+        ),
+      );
+    });
+
+    it("blocks ~/.aws/** paths", () => {
+      assert.ok(matchesSecretPath("~/.aws/credentials", secretPaths));
+      assert.ok(matchesSecretPath("~/.aws/config", secretPaths));
+    });
+
+    it("blocks *.env and *.pem files", () => {
+      assert.ok(matchesSecretPath(".env", secretPaths));
+      assert.ok(matchesSecretPath(".env.local", secretPaths));
+      assert.ok(matchesSecretPath("server.pem", secretPaths));
+      assert.ok(matchesSecretPath("id_rsa", secretPaths));
+    });
+
+    it("does NOT block normal project files", () => {
+      assert.ok(!matchesSecretPath("src/main.ts", secretPaths));
+      assert.ok(!matchesSecretPath("database/schema.sql", secretPaths));
+      assert.ok(!matchesSecretPath("README.md", secretPaths));
+    });
+  });
+
+  describe("matchesSecretContent", () => {
+    it("detects AWS Access Key ID", () => {
+      const m = matchesSecretContent(
+        'AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE',
+        secretContents,
+      );
+      assert.ok(m?.matched);
+      assert.ok(m?.pattern.includes("AKIA"));
+    });
+
+    it("detects OpenAI API key", () => {
+      const m = matchesSecretContent(
+        'OPENAI_API_KEY=sk-proj-abc123def456ghi789jkl012mno345pqr678stu901vwx234yza567bcd890efg123hij456klm789nopqr012st',
+        secretContents,
+      );
+      assert.ok(m?.matched);
+    });
+
+    it("detects Anthropic API key", () => {
+      const m = matchesSecretContent(
+        'ANTHROPIC_API_KEY=sk-ant-api03-abc123def456ghi789jkl012mno345pqr678stu901vwx234yza567bcd890efg123hij456klm789nopqr012stuv',
+        secretContents,
+      );
+      assert.ok(m?.matched);
+    });
+
+    it("detects GitHub PAT", () => {
+      const m = matchesSecretContent(
+        // GH_PAT pattern requires 36+ chars after ghp_ prefix
+      'GH_PAT=ghp_' + 'b'.repeat(40),
+        secretContents,
+      );
+      assert.ok(m?.matched);
+    });
+
+    it("detects Stripe live key", () => {
+      // Construct at runtime to avoid GitHub secret scanning false positive
+      const stripeKey = "sk_live_" + "a".repeat(30);
+      const m = matchesSecretContent(`STRIPE_KEY=${stripeKey}`, secretContents);
+      assert.ok(m?.matched);
+    });
+
+    it("detects Google API key", () => {
+      // AIza prefix + 35 chars
+      const googleKey = "AIzaSy" + "c".repeat(35);
+      const m = matchesSecretContent(`GOOGLE_KEY=${googleKey}`, secretContents);
+      assert.ok(m?.matched);
+    });
+
+    it("detects private key PEM", () => {
+      const m = matchesSecretContent(
+        '-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA...',
+        secretContents,
+      );
+      assert.ok(m?.matched);
+    });
+
+    it("detects generic password assignment", () => {
+      const m = matchesSecretContent(
+        'database_password = "superSecretPass123"',
+        secretContents,
+      );
+      assert.ok(m?.matched);
+    });
+
+    it("detects generic api_key assignment", () => {
+      const m = matchesSecretContent(
+        'api_key = "abcdef1234567890"',
+        secretContents,
+      );
+      assert.ok(m?.matched);
+    });
+
+    it("does NOT flag normal code", () => {
+      const m = matchesSecretContent(
+        'const x = 42; console.log("hello world");',
+        secretContents,
+      );
+      assert.ok(m === null);
+    });
+
+    it("does NOT flag short values", () => {
+      const m = matchesSecretContent(
+        'password = "abc"',
+        secretContents,
+      );
+      assert.ok(m === null);
+    });
+  });
+
+  describe("denialSecretMessage", () => {
+    it("formats path denial message", () => {
+      const msg = denialSecretMessage("code", "~/.ssh/id_rsa", "path");
+      assert.ok(msg.includes("blocked by scope-guard"));
+      assert.ok(msg.includes("code"));
+      assert.ok(msg.includes("~/.ssh/id_rsa"));
+      assert.ok(msg.includes("caminho"));
+    });
+
+    it("formats content denial message", () => {
+      const msg = denialSecretMessage("code", "sk-proj-...", "content");
+      assert.ok(msg.includes("blocked by scope-guard"));
+      assert.ok(msg.includes("code"));
+      assert.ok(msg.includes("conteúdo"));
+    });
+  });
+
+  describe("resolveSecretPathPatterns and resolveSecretContentPatterns", () => {
+    it("uses defaults when undefined", () => {
+      const paths = resolveSecretPathPatterns(undefined);
+      const contents = resolveSecretContentPatterns(undefined);
+      assert.ok(paths.length > 0);
+      assert.ok(contents.length > 0);
+      assert.ok(paths.includes("~/.ssh/**"));
+      assert.ok(paths.includes("*.env"));
+    });
+
+    it("uses user patterns when provided", () => {
+      const paths = resolveSecretPathPatterns(["~/my-secrets/**"]);
+      assert.ok(paths.includes("~/my-secrets/**"));
+      assert.ok(!paths.includes("~/.ssh/**"));
+    });
   });
 });
