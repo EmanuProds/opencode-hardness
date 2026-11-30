@@ -141,3 +141,16 @@ This means `delegation` should be treated as a **local/custom plugin**, not a dr
 | 14 | Structured logging with `sessionID`/`agent` | ✅ Added | Logs include session ID and agent for traceability. |
 | 15 | Split into `main.ts` + `modules/` | ✅ Added | Core types/helpers and hook handlers separated into modules for maintainability. |
 | 16 | Agent scope (`build`/`plan` disabled) | ✅ Added | Delegation only functions in the orchestration workflow; `build`/`plan` stay intact. |
+
+## OpenCode Slash Commands
+
+After installation, this command is available in the OpenCode TUI:
+
+| Command | Description |
+|---------|-------------|
+| `/delegation-receipt` | View a delegation receipt by session ID |
+
+## 11. Related Documentation
+
+- [Global README](../README.md) — Overview of all plugins and commands
+- [Troubleshooting](../docs/troubleshooting.md) — Common issues and fixes

@@ -4,9 +4,9 @@ Runs the appropriate domain gate command(s) automatically after every file write
 
 ## Install
 
-The plugin is auto-discovered by OpenCode when placed in `~/.config/opencode/plugins/`. No `server.js` entrypoint is needed.
+The plugin is **auto-discovered** by OpenCode when placed in `~/.config/opencode/plugins/`. No `server.js` entrypoint is needed, and no `plugins` entry in `opencode.json` is required for loading.
 
-Add to your `opencode.json`:
+Optional: pass options via `opencode.json` (only if you need to override defaults):
 
 ```json
 {
@@ -14,7 +14,6 @@ Add to your `opencode.json`:
     {
       "package": "file:///path/to/opencode-hardness/plugins/post-edit-validate",
       "options": {
-        "gateCommands": {},
         "timeoutMs": 120000,
         "ignorePatterns": ["*.test.ts", "node_modules/", "dist/", "*.md"],
         "cacheTTLMs": 300000,
@@ -27,9 +26,9 @@ Add to your `opencode.json`:
 }
 ```
 
-## Per-project configuration (`./agents/opencode.json`)
+## Per-project Configuration (`./gate.json`)
 
-The plugin is project-root aware: it detects the project root from the edited file's directory (searching upward for `.git/`, `package.json`, `go.mod`, `Cargo.toml`, `pyproject.toml`) and reads `./agents/opencode.json` there. If that file does not exist, the plugin creates it automatically with `gateCommands` derived from the detected project markers:
+The plugin is project-root aware: it detects the project root from the edited file's directory (searching upward for `.git/`, `package.json`, `go.mod`, `Cargo.toml`, `pyproject.toml`) and reads `./gate.json` there. If that file does not exist, the plugin **creates it automatically** with `gateCommands` derived from the detected project markers:
 
 | Marker | Generated gate commands |
 |--------|------------------------|
@@ -40,31 +39,61 @@ The plugin is project-root aware: it detects the project root from the edited fi
 
 Project-local config overrides global `opencode.json` options (merged, local wins).
 
-## File structure
+### gate.json Schema
 
+```json
+{
+  "gateCommands": {
+    "src/": ["npx tsc --noEmit", "npm run lint"],
+    "tests/": ["npm test"],
+    "contracts/": ["make contracts-lint"]
+  },
+  "ignorePatterns": ["*.test.ts", "*.spec.ts", "node_modules/", "dist/", "*.md"],
+  "cacheTTLMs": 300000,
+  "cacheTTLByDomain": {
+    "typescript": 60000
+  },
+  "debounceMs": 500,
+  "maxBuffer": 10485760,
+  "maxConcurrency": 4,
+  "timeoutMs": 120000
+}
 ```
-plugins/post-edit-validate/
-├── main.ts                  → Plugin.define() (export default)
-├── main.test.ts             → unit tests
-├── modules/
-│   ├── core.ts              → types, constants, pure helpers
-│   └── handlers.ts          → gate execution, delegation integration
-└── README.md
+
+### Fields
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `gateCommands` | object | auto-detected | Map of path prefix → command(s). Runs in order; stops on first failure. |
+| `ignorePatterns` | string[] | `["*.test.ts", "node_modules/", "dist/", "*.md"]` | Glob-like patterns to skip gate execution. |
+| `cacheTTLMs` | number | `300000` (5 min) | Content cache TTL in ms. Skip re-execution if file hash unchanged within TTL. |
+| `cacheTTLByDomain` | object | `{}` | Per-domain cache TTL overrides (prefix → ms). |
+| `debounceMs` | number | `0` | Debounce window for rapid edits. Groups edits into single gate run. |
+| `maxBuffer` | number | `10485760` (10 MB) | Max stdout/stderr buffer per command. |
+| `maxConcurrency` | number | `4` | Max parallel gate executions (queued otherwise). |
+| `timeoutMs` | number | `120000` (2 min) | Default timeout per command. |
+
+### Env Var Substitution
+
+Commands support `{env:VAR}` placeholders resolved at runtime:
+
+```json
+{
+  "gateCommands": {
+    "src/": ["npm run lint", "{env:CI_CMD}"]
+  }
+}
 ```
 
-## Options
+## OpenCode Slash Commands
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `projectRoot` | string | auto-detected | Project root directory |
-| `gateCommands` | object | see table above | Map of domain prefix to command(s) (string or array) |
-| `timeoutMs` | number | 120000 | Default timeout in ms per command |
-| `ignorePatterns` | string[] | [] | Glob-like suffix/prefix patterns to skip |
-| `cacheTTLMs` | number | 300000 | Content cache TTL in ms per file (0 = disabled) |
-| `cacheTTLByDomain` | object | {} | Per-domain cache TTL overrides (domain prefix -> ms) |
-| `debounceMs` | number | 0 | Debounce window in ms for rapid edits (0 = disabled) |
-| `maxBuffer` | number | 10485760 | Max stdout/stderr buffer in bytes per command |
-| `maxConcurrency` | number | 4 | Max number of gates running in parallel |
+After installation, these commands are available in the OpenCode TUI:
+
+| Command | Description |
+|---------|-------------|
+| `/gate-metrics` | Show gate metrics summary |
+| `/gate-metrics-list` | List all gate metric entries |
+| `/gate-metrics-clear` | Clear all stored metrics |
 
 ## Features
 
@@ -72,15 +101,15 @@ plugins/post-edit-validate/
 - **Content caching**: SHA-256 hash per file; skip re-execution if content unchanged within TTL.
 - **Ignore patterns**: Skip files matching suffix/prefix patterns (e.g., `*.test.ts`, `node_modules/`).
 - **Debounce**: Group rapid successive edits into a single gate run (blocking, errors propagate).
-- **Absolute paths**: Project root is detected on the filesystem, so absolute edited paths work.
+- **Absolute paths**: Project root detected on filesystem, so absolute edited paths work.
 - **Custom domains**: Domain detection uses the configured `gateCommands` keys.
 - **Detailed errors**: Failed gates surface stdout/stderr and exit code to the subagent.
-- **Real glob ignore**: `ignorePatterns` supports full glob syntax when `minimatch` is available.
+- **Real glob ignore**: `ignorePatterns` supports full glob syntax when `minimatch` available.
 - **Per-domain cache TTL**: Override cache TTL per domain via `cacheTTLByDomain`.
 - **Bounded concurrency**: At most `maxConcurrency` gates run in parallel (queued otherwise).
 - **Telemetry**: Per-command and total gate duration stored under `gate-metrics:{file}` and logged.
-- **Env var substitution**: `{env:VAR}` in commands is resolved at runtime.
-- **Separate stdout/stderr**: Error output keeps stdout and stderr distinct for easier debugging.
+- **Env var substitution**: `{env:VAR}` in commands resolved at runtime.
+- **Separate stdout/stderr**: Error output keeps stdout and stderr distinct for debugging.
 - **Delegation integration**: Records gate-pass events in `ctx.storage` for cross-plugin verification.
 
 ## Project Root Detection

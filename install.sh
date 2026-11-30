@@ -32,11 +32,18 @@ PLUGINS_SRC_DIR="${REPO_DIR}/plugins"
 PLUGIN_DST_DIR="${HOME}/.config/opencode/plugins"
 CONFIG_SRC="${REPO_DIR}/opencode.json"
 CONFIG_DST="${HOME}/.config/opencode/opencode.json"
+AGENTS_SRC="${REPO_DIR}/AGENTS.md"
+AGENTS_DST="${HOME}/.config/opencode/AGENTS.md"
+COMMANDS_SRC="${REPO_DIR}/commands"
+COMMANDS_DST="${HOME}/.config/opencode/commands"
 
 echo "==> Installing OpenCode plugins from opencode-hardness"
 
 # --- Ensure plugin directory exists ---
 mkdir -p "${PLUGIN_DST_DIR}"
+
+# --- Ensure commands directory exists ---
+mkdir -p "${COMMANDS_DST}"
 
 # --- Remove stale/obsolete plugin files from previous installs ---
 # Old file-plugin entrypoints (*.ts at root of plugins/)
@@ -139,6 +146,15 @@ fi
 
 echo "   ${installed} plugin(s) installed to ${PLUGIN_DST_DIR}"
 
+# --- Install commands ---
+if [[ -d "${COMMANDS_SRC}" ]]; then
+  cp -r "${COMMANDS_SRC}"/* "${COMMANDS_DST}/"
+  cmd_count=$(ls -1 "${COMMANDS_SRC}"/*.md 2>/dev/null | wc -l)
+  echo "   ${cmd_count} command(s) installed to ${COMMANDS_DST}"
+else
+  echo "   WARNING: commands directory not found at ${COMMANDS_SRC}, skipping."
+fi
+
 # --- Backup and install opencode.json ---
 if [[ -f "${CONFIG_SRC}" ]]; then
   if [[ -f "${CONFIG_DST}" ]]; then
@@ -150,6 +166,19 @@ if [[ -f "${CONFIG_SRC}" ]]; then
   echo "   opencode.json installed to ${CONFIG_DST}"
 else
   echo "   WARNING: opencode.json not found at ${CONFIG_SRC}, skipping."
+fi
+
+# --- Backup and install AGENTS.md ---
+if [[ -f "${AGENTS_SRC}" ]]; then
+  if [[ -f "${AGENTS_DST}" ]]; then
+    BACKUP="${AGENTS_DST}.bak.$(date +%Y%m%d%H%M%S)"
+    cp "${AGENTS_DST}" "${BACKUP}"
+    echo "   backup of existing AGENTS.md: ${BACKUP}"
+  fi
+  cp "${AGENTS_SRC}" "${AGENTS_DST}"
+  echo "   AGENTS.md installed to ${AGENTS_DST}"
+else
+  echo "   WARNING: AGENTS.md not found at ${AGENTS_SRC}, skipping."
 fi
 
 echo "==> Installation complete."

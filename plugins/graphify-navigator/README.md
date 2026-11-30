@@ -4,9 +4,9 @@ Ensures the Graphify knowledge graph (`graphify-out/graph.json`) is available an
 
 ## Install
 
-Plugins are auto-discovered from `~/.config/opencode/plugins/`. No config needed.
+Plugin is **auto-discovered** from `~/.config/opencode/plugins/`. No config needed.
 
-To override defaults, add to your `opencode.json`:
+Optional: override defaults via `opencode.json` (only if needed):
 
 ```json
 {
@@ -38,6 +38,8 @@ To override defaults, add to your `opencode.json`:
 | `strictMode` | boolean | `false` | Throw errors instead of warnings; blocks delegation |
 | `maxGraphAgeMs` | number | `604800000` (7 days) | Max age before graph considered stale |
 | `gitCacheTtlMs` | number | `30000` (30s) | TTL for git commit timestamp cache |
+| `autoUpdate` | boolean | `true` | **Auto-update graph after each receipt** |
+| `autoUpdateCommand` | string | `/graphify --update` | Command to run for auto-update |
 
 ## Behavior
 
@@ -47,7 +49,11 @@ Three enforcement points:
 
 2. **Staleness check**: Compares `graph.json` mtime with the latest git commit timestamp. If the graph is older than the latest commit, warns that it needs `/graphify --update`. Also considers stale if older than `maxGraphAgeMs`. If `strictMode: true`, throws an error blocking delegation.
 
-3. **Post-delegation reminder** (`execute.after` on `delegation_report`): After a subagent delivers a receipt, reminds the orchestrator to run `/graphify --update` to keep the graph current.
+3. **Post-delegation auto-update** (`execute.after` on `delegation_report`): After a subagent delivers a receipt:
+   - If `autoUpdate: true` (default): Runs `autoUpdateCommand` (`/graphify --update` by default) to refresh the knowledge graph automatically.
+   - If `autoUpdate: false`: Logs a reminder to run `/graphify --update` manually.
+
+**Note**: `/graphify` is an OpenCode skill command. The auto-update runs it as a shell command which may require the skill to be available in the current OpenCode session.
 
 ## GraphState
 
@@ -71,6 +77,14 @@ The `getGraphAge` function returns a `GraphState` object with:
 - Supports worktrees (detects `.git` file vs directory).
 - No paths are hardcoded; the project root is resolved at runtime from `process.cwd()`.
 - Git commit timestamps are cached with TTL to avoid repeated `git log` calls.
+
+## OpenCode Slash Commands
+
+After installation, this command is available in the OpenCode TUI:
+
+| Command | Description |
+|---------|-------------|
+| `/graphify-update` | Manually trigger graphify update |
 
 ## License
 

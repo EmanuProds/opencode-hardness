@@ -30,7 +30,7 @@ export default Plugin.define({
     // 1. Pre-delegation: check graphify state when a task is spawned.
     await handlePreDelegationCheck(ctx, options);
 
-    // 2. Post-delegation: remind to update graphify after a subagent delivers a receipt.
-    await handlePostDelegationReminder(ctx);
+    // 2. Post-delegation: remind or auto-update graphify after a subagent delivers a receipt.
+    await handlePostDelegationReminder(ctx, options);
   },
 });

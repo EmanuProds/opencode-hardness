@@ -13,7 +13,12 @@ export interface PluginOptions {
   strictMode?: boolean;
   maxGraphAgeMs?: number;
   gitCacheTtlMs?: number;
+  autoUpdate?: boolean;
+  autoUpdateCommand?: string;
 }
+
+export const DEFAULT_AUTO_UPDATE = true;
+export const DEFAULT_AUTO_UPDATE_COMMAND = "/graphify --update";
 
 export interface GraphState {
   exists: boolean;
@@ -91,6 +96,8 @@ export function resolveOptions(options: unknown): PluginOptions {
     strictMode: globalOptions.strictMode ?? false,
     maxGraphAgeMs: globalOptions.maxGraphAgeMs ?? DEFAULT_MAX_GRAPH_AGE_MS,
     gitCacheTtlMs: globalOptions.gitCacheTtlMs ?? DEFAULT_GIT_CACHE_TTL_MS,
+    autoUpdate: globalOptions.autoUpdate ?? DEFAULT_AUTO_UPDATE,
+    autoUpdateCommand: globalOptions.autoUpdateCommand ?? DEFAULT_AUTO_UPDATE_COMMAND,
   };
 }
 

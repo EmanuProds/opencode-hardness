@@ -10,7 +10,7 @@ The plugin is auto-discovered via its entrypoint in `~/.config/opencode/plugins/
 
 - `main.ts` — plugin real (`Plugin.define`) plus pure helper `buildMatchQuery` re-exported.
 - `main.test.ts` — unit tests for `buildMatchQuery` (imports from `./main.ts`).
-- `integration.test.ts` — integration tests for store/recall/forget/checkpoint/TTL.
+- `../plugins.test.ts` — integration tests for store/recall/forget/checkpoint/TTL (repo-level).
 - `modules/core.ts` — types, constants, helpers puros (`NAMESPACE`, `DB_PATH`, `FTS_SHAPE`, `MEMORY_DB_DIR`, `PluginOptions`, `resolveOptions`, `buildMatchQuery`, `hashValue`, `rowToFact`, `MemoryRow`, `CheckpointRow`).
 - `modules/handlers.ts` — lógica de execução (`MemoryHandlers`: store, recall, forget, checkpoint_save, checkpoint_list, checkpoint_restore).
 - `lib/jev-client.ts` — Jev (System One) reranker opcional, fail-closed (carregado apenas quando `MEMORY_RERANK_JEV=1`).
@@ -60,6 +60,19 @@ Tables:
 export MEMORY_RERANK_JEV=1
 export OPENCODE_ZEN_API_KEY=your_key
 ```
+
+## OpenCode Slash Commands
+
+After installation, these commands are available in the OpenCode TUI:
+
+| Command | Description |
+|---------|-------------|
+| `/memory-list` | List facts |
+| `/memory-search` | Search facts |
+| `/memory-delete` | Delete a fact |
+| `/memory-clear` | Clear all facts in namespace |
+| `/memory-checkpoints` | List session checkpoints |
+| `/memory-stats` | Show memory store statistics |
 
 ## License
 
