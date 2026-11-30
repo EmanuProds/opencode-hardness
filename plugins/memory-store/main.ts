@@ -23,6 +23,20 @@ export { buildMatchQuery };
 let db: Database | null = null;
 let ftsEnabled = false;
 
+function cleanupExpiredMemories(database: Database): void {
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const result = database
+      .query("DELETE FROM memories WHERE expires_at IS NOT NULL AND expires_at < ?")
+      .run(now);
+    if (result.changes > 0) {
+      console.log(`[memory-store] Cleaned up ${result.changes} expired memory entries`);
+    }
+  } catch {
+    // Best effort; ignore errors
+  }
+}
+
 function ftsVersion(candidate: Database): string {
   try {
     const row = candidate.query("SELECT sqlite_version() AS v").get() as
@@ -60,6 +74,10 @@ function initialize(resolvedDbPath: string, wantFts: boolean): Database {
 
   database.run("PRAGMA journal_mode = WAL");
   database.run("PRAGMA foreign_keys = ON");
+
+  // Clean up expired memories on initialization
+  cleanupExpiredMemories(database);
+}
 
   database.run(`
     CREATE TABLE IF NOT EXISTS memories (
@@ -187,6 +205,26 @@ export default Plugin.define({
       editor.namespace({
         name: NAMESPACE,
         description: "Persistent memory and session checkpoints backed by SQLite",
+      });
+
+      // ---------------------------------------------------------------- cleanup
+      editor.add({
+        name: "cleanup",
+        description: "Remove all expired memory entries (expires_at < now). Returns the number of deleted entries.",
+        input: {
+          type: "object",
+          properties: {},
+          additionalProperties: false,
+        },
+        options: { namespace: NAMESPACE, codemode: true },
+        execute: async () => {
+          const now = Math.floor(Date.now() / 1000);
+          const result = database.run(
+            "DELETE FROM memories WHERE expires_at IS NOT NULL AND expires_at < ?",
+            now
+          );
+          return { content: `cleaned up ${result.changes} expired memory entries` };
+        },
       });
 
       // ---------------------------------------------------------------- store
