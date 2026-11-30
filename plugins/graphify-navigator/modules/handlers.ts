@@ -7,6 +7,7 @@ import {
   findRepoRoot,
   getGraphAge,
   isWorktreeGitDir,
+  runCommand,
   type PluginOptions,
   type GraphState,
 } from "./core.ts";
@@ -86,7 +87,8 @@ export async function handlePreDelegationCheck(
 /* ------------------------------------------------------------------ */
 
 export async function handlePostDelegationReminder(
-  ctx: PluginContext
+  ctx: PluginContext,
+  options: PluginOptions
 ): Promise<void> {
   await ctx.tool.hook("execute.after", async (event) => {
     if (event.status !== "completed") return;
@@ -97,11 +99,23 @@ export async function handlePostDelegationReminder(
 
     const worktreeNote = isWorktreeGitDir(repoRoot) ? " (worktree)" : "";
 
-    await ctx.session.log?.({
-      level: "info",
-      message:
-        `graphify-navigator: task completed. Run /graphify --update to keep the ` +
-        `knowledge graph current for the next delegation.${worktreeNote}`,
-    });
+    // Auto-update if enabled - /graphify is a skill, not a shell command
+    if (options.autoUpdate) {
+      const command = options.autoUpdateCommand ?? "/graphify --update";
+      await ctx.session.log?.({
+        level: "info",
+        message:
+          `graphify-navigator: task completed. Auto-update enabled. ` +
+          `Run ${command} to keep the knowledge graph current for the next delegation.${worktreeNote}`,
+      });
+    } else {
+      // Just remind
+      await ctx.session.log?.({
+        level: "info",
+        message:
+          `graphify-navigator: task completed. Run /graphify --update to keep the ` +
+          `knowledge graph current for the next delegation.${worktreeNote}`,
+      });
+    }
   });
 }
