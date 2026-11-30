@@ -148,6 +148,8 @@ echo "   ${installed} plugin(s) installed to ${PLUGIN_DST_DIR}"
 
 # --- Install commands ---
 if [[ -d "${COMMANDS_SRC}" ]]; then
+  # Clean destination first to remove stale commands from previous installs
+  rm -f "${COMMANDS_DST}"/*.md
   cp -r "${COMMANDS_SRC}"/* "${COMMANDS_DST}/"
   cmd_count=$(ls -1 "${COMMANDS_SRC}"/*.md 2>/dev/null | wc -l)
   echo "   ${cmd_count} command(s) installed to ${COMMANDS_DST}"
