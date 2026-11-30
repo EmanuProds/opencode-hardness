@@ -151,6 +151,19 @@ fi
 
 echo "   ${installed} plugin(s) installed to ${PLUGIN_DST_DIR}"
 
+# --- Install plugin dependencies (auto-detect bun or npm) ---
+# Each plugin directory has its own package.json declaring @opencode/plugin.
+# We run install in the global plugins dir so all plugins share one node_modules.
+if command -v bun >/dev/null 2>&1; then
+  echo "   Installing plugin dependencies with bun..."
+  (cd "${PLUGIN_DST_DIR}" && bun install --no-save 2>/dev/null || true)
+elif command -v npm >/dev/null 2>&1; then
+  echo "   Installing plugin dependencies with npm..."
+  (cd "${PLUGIN_DST_DIR}" && npm install --no-save 2>/dev/null || true)
+else
+  echo "   WARNING: neither bun nor npm found. Plugin dependencies must be installed manually."
+fi
+
 # --- Install commands ---
 if [[ -d "${COMMANDS_SRC}" ]]; then
   # Clean destination first to remove stale commands from previous installs
@@ -200,4 +213,3 @@ else
 fi
 
 echo "==> Installation complete."
-echo "    Run 'bun install' in ~/.config/opencode/ to install plugin dependencies."
