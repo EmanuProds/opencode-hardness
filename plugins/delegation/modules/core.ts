@@ -103,13 +103,44 @@ export function validateCriteria(criteria: unknown): boolean {
   );
 }
 
+/**
+ * Convert a glob pattern to a regex for matching file paths.
+ * Supports ** (any subdirectory) and * (any character except /).
+ */
+function globToRegex(glob: string): RegExp {
+  let regex = "^";
+  let i = 0;
+  while (i < glob.length) {
+    if (glob[i] === "*" && glob[i + 1] === "*") {
+      regex += ".*";
+      i += 2;
+      if (glob[i] === "/") i++;
+    } else if (glob[i] === "*") {
+      regex += "[^/]*";
+      i++;
+    } else if (glob[i] === "?") {
+      regex += "[^/]";
+      i++;
+    } else if (".^$+{}[]()|\\".includes(glob[i])) {
+      regex += "\\" + glob[i];
+      i++;
+    } else {
+      regex += glob[i];
+      i++;
+    }
+  }
+  regex += "$";
+  return new RegExp(regex);
+}
+
 export function validateAllowedFiles(
   filesChanged: string[],
   allowedFiles: string[] | undefined
 ): string[] {
   if (!allowedFiles || allowedFiles.length === 0) return [];
+  const regexes = allowedFiles.map((af) => globToRegex(af));
   return filesChanged.filter(
-    (f) => !allowedFiles.some((af) => f.startsWith(af))
+    (f) => !regexes.some((regex) => regex.test(f))
   );
 }
 

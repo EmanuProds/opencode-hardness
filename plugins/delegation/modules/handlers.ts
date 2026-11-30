@@ -161,8 +161,36 @@ export async function handleReceiptValidation(ctx: any, event: any): Promise<voi
     const filesChanged = event.input.filesChanged as string[];
     const fs = await import("node:fs/promises");
     const pathMod = await import("node:path");
+    
+    // Collect all files to scan: filesChanged + any files in allowedFiles directories
+    const filesToScan = new Set<string>(filesChanged);
+    
+    // If allowedFiles contains directory patterns, scan all files in those directories
+    if (spec.allowedFiles && spec.allowedFiles.length > 0) {
+      for (const pattern of spec.allowedFiles) {
+        // Convert glob pattern to find matching files
+        // For directory patterns ending with ** or /*, scan the directory
+        const dirPattern = pattern.replace(/\*\*$/, "").replace(/\*$/, "").replace(/\/$/, "");
+        if (dirPattern && !dirPattern.includes("*") && !dirPattern.includes("?")) {
+          try {
+            const fullDir = pathMod.resolve(dirPattern);
+            const entries = await fs.readdir(fullDir, { recursive: true });
+            for (const entry of entries) {
+              const fullPath = pathMod.join(fullDir, entry);
+              const stat = await fs.stat(fullPath);
+              if (stat.isFile()) {
+                filesToScan.add(pathMod.relative(process.cwd(), fullPath));
+              }
+            }
+          } catch {
+            // Directory doesn't exist or can't be read; skip
+          }
+        }
+      }
+    }
+    
     let combined = "";
-    for (const file of filesChanged) {
+    for (const file of filesToScan) {
       try {
         combined += await fs.readFile(pathMod.resolve(file), "utf8");
         combined += "\n";
@@ -175,8 +203,8 @@ export async function handleReceiptValidation(ctx: any, event: any): Promise<voi
       throw new Error(
         `delegation_report blocked: required identifier(s) ${missing.join(
           ", "
-        )} declared by the spec do not appear anywhere in the changed files ` +
-          `(${filesChanged.join(", ")}). The declared shape of the artifact ` +
+        )} declared by the spec do not appear anywhere in the scanned files ` +
+          `(${Array.from(filesToScan).join(", ")}). The declared shape of the artifact ` +
           `is part of the delegation — if the shape was wrong, stop and report it instead ` +
           `of substituting another field.`
       );
