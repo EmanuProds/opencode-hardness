@@ -32,20 +32,20 @@ The plugin is project-root aware: it detects the project root from the edited fi
 
 | Marker | Generated gate commands |
 |--------|------------------------|
-| `package.json` | `interface/web/` → `npm run lint`; `src/` → `npx tsc --noEmit` |
+| `package.json` | Uses detected package manager (`bun run lint` / `bunx tsc --noEmit`, or `npm run lint` / `npx tsc --noEmit`, etc.) |
 | `go.mod` | `core/` → `go fmt ./...`, `go vet ./...`, `go build ./...` |
 | `Cargo.toml` | `src/` → `cargo fmt`, `cargo clippy`, `cargo build` |
 | `pyproject.toml` | `src/` → `ruff check`, `ruff format --check`, `mypy .` |
 
-Project-local config overrides global `opencode.json` options (merged, local wins).
+The package manager is auto-detected (`bun`, `npm`, `yarn`, `pnpm`) by checking which binary is available on `PATH`. Project-local config overrides global `opencode.json` options (merged, local wins).
 
 ### gate.json Schema
 
 ```json
 {
   "gateCommands": {
-    "src/": ["npx tsc --noEmit", "npm run lint"],
-    "tests/": ["npm test"],
+    "src/": ["bunx tsc --noEmit", "bun run lint"],
+    "tests/": ["bun test"],
     "contracts/": ["make contracts-lint"]
   },
   "ignorePatterns": ["*.test.ts", "*.spec.ts", "node_modules/", "dist/", "*.md"],

@@ -9,6 +9,38 @@ export const DEFAULT_DEBOUNCE_MS = 0;
 export const DEFAULT_MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
 export const DEFAULT_MAX_CONCURRENCY = 4;
 
+export type PackageManager = "bun" | "npm" | "yarn" | "pnpm" | "none";
+
+export function detectPackageManager(): PackageManager {
+  const { execSync } = require("node:child_process");
+  for (const pm of ["bun", "npm", "yarn", "pnpm"]) {
+    try {
+      execSync(`which ${pm}`, { stdio: "pipe", encoding: "utf8" });
+      return pm;
+    } catch {
+      // not found, try next
+    }
+  }
+  return "none";
+}
+
+export function npmLikeCommands(pm: PackageManager): {
+  run: string;
+  exec: string;
+} {
+  switch (pm) {
+    case "bun":
+      return { run: "bun run", exec: "bunx" };
+    case "yarn":
+      return { run: "yarn", exec: "yarn dlx" };
+    case "pnpm":
+      return { run: "pnpm run", exec: "pnpm exec" };
+    case "npm":
+    default:
+      return { run: "npm run", exec: "npx" };
+  }
+}
+
 export interface PluginOptions {
   projectRoot?: string;
   gateCommands?: Record<string, string | string[]>;
@@ -72,9 +104,14 @@ export function readLocalConfig(projectRoot: string): LocalConfig | null {
 
 function defaultGateCommandsForMarkers(markers: string[]): Record<string, string | string[]> {
   const commands: Record<string, string | string[]> = {};
+  const pm = detectPackageManager();
+  const { run, exec } = npmLikeCommands(pm);
+
   if (markers.includes("package.json")) {
-    commands["interface/web/"] = ["npm run lint"];
-    commands["src/"] = ["npx tsc --noEmit"];
+    if (pm !== "none") {
+      commands["interface/web/"] = [`${run} lint`];
+      commands["src/"] = [`${exec} tsc --noEmit`];
+    }
   }
   if (markers.includes("go.mod")) {
     commands["core/"] = ["go fmt ./...", "go vet ./...", "go build ./..."];
