@@ -35,6 +35,16 @@ export interface PluginOptions {
    * conter qualquer um desses padrões, acesso é negado.
    */
   denySecretContent?: string[];
+  /**
+   * Arquivos maiores que este tamanho (em bytes) não serão escaneados por
+   * padrões de secret no conteúdo. Default: 1MB.
+   */
+  secretContentMaxFileSize?: number;
+  /**
+   * Glob patterns de arquivos que devem ser excluídos do escaneamento de
+   * conteúdo de secret (ex.: *.min.js, *.bundle.js, dist/**).
+   */
+  secretContentExcludePatterns?: string[];
 }
 
 export function resolveOptions(options: unknown): PluginOptions {
@@ -47,6 +57,14 @@ export function resolveOptions(options: unknown): PluginOptions {
     stackScopes: globalOptions.stackScopes,
     denySecretPaths: globalOptions.denySecretPaths,
     denySecretContent: globalOptions.denySecretContent,
+    secretContentMaxFileSize: globalOptions.secretContentMaxFileSize ?? 1024 * 1024, // 1MB default
+    secretContentExcludePatterns: globalOptions.secretContentExcludePatterns ?? [
+      "*.min.js",
+      "*.bundle.js",
+      "dist/**",
+      "build/**",
+      "node_modules/**",
+    ],
   };
 }
 
@@ -166,7 +184,7 @@ export function matchesSecretPath(target: string, patterns: string[]): boolean {
 /**
  * Converte um glob pattern simples para RegExp. Suporta `*` e `**`.
  */
-function globToRegex(glob: string): RegExp {
+export function globToRegex(glob: string): RegExp {
   let regex = "^";
   let i = 0;
   while (i < glob.length) {

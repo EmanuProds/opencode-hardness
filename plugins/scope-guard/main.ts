@@ -84,6 +84,14 @@ export default Plugin.define({
     const loopWindowMs = options.loopWindowMs ?? LOOP_WINDOW_MS;
     const maxCallsPerTool = options.maxCallsPerTool ?? MAX_CALLS_PER_TOOL;
     const maxTotalCalls = options.maxTotalCalls ?? MAX_TOTAL_CALLS;
+    const secretContentMaxFileSize = options.secretContentMaxFileSize ?? 1024 * 1024;
+    const secretContentExcludePatterns = options.secretContentExcludePatterns ?? [
+      "*.min.js",
+      "*.bundle.js",
+      "dist/**",
+      "build/**",
+      "node_modules/**",
+    ];
 
     // 1. The official gate — check directory + extension.
     if (ctx.permission?.hook) {
@@ -98,6 +106,8 @@ export default Plugin.define({
           secretPaths,
           secretContents,
           true,
+          secretContentMaxFileSize,
+          secretContentExcludePatterns,
         );
       });
     }
@@ -110,6 +120,8 @@ export default Plugin.define({
         secretPaths,
         secretContents,
         false,
+        secretContentMaxFileSize,
+        secretContentExcludePatterns,
       );
       await handleToolBeforeWrite(ctx, event, stackScopes);
       await handleToolBeforeConcurrency(ctx, event, concurrencyLimit);

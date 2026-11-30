@@ -15,6 +15,7 @@ import {
   STUCK_SLOT_TIMEOUT_MS,
   MAX_ERROR_REPORTS,
   type ToolCallRecord,
+  globToRegex,
 } from "./core.ts";
 import {
   isInsideScope,
@@ -100,6 +101,8 @@ export async function handleSecretAccess(
   secretPaths: string[],
   secretContents: RegExp[],
   isPermissionEvent: boolean,
+  secretContentMaxFileSize: number = 1024 * 1024,
+  secretContentExcludePatterns: string[] = [],
 ): Promise<void> {
   // Collect target paths from the event.
   let targets: string[] = [];
@@ -126,6 +129,9 @@ export async function handleSecretAccess(
     targets = targets.map(resolveTargetPath);
   }
 
+  // Pre-compile exclude pattern regexes
+  const excludeRegexes = secretContentExcludePatterns.map((p) => globToRegex(p));
+
   // 1. Check paths against secret path patterns.
   for (const target of targets) {
     if (matchesSecretPath(target, secretPaths)) {
@@ -143,6 +149,13 @@ export async function handleSecretAccess(
     if (!WRITE_TOOLS.includes(ev.tool)) return;
     const input = ev.input;
     if (!input) return;
+
+    // Check exclude patterns on target path
+    const target = targets[0];
+    if (target && excludeRegexes.some((regex) => regex.test(target))) {
+      return; // Skip secret content check for excluded paths
+    }
+
     let content = "";
     if (ev.tool === "shell") {
       const command = typeof input.command === "string" ? input.command : "";
@@ -159,6 +172,12 @@ export async function handleSecretAccess(
     } else if (ev.tool === "patch") {
       content = typeof input.patch === "string" ? input.patch : "";
     }
+
+    // Check file size threshold
+    if (content.length > secretContentMaxFileSize) {
+      return; // Skip secret content check for large content
+    }
+
     if (content) {
       const match = matchesSecretContent(content, secretContents);
       if (match) {
