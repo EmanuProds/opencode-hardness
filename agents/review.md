@@ -7,7 +7,7 @@ permissions:
     resource: "*"
     effect: deny
   - action: edit
-    resource: "tmp/fix/*"
+    resource: ".tmp/fix/*"
     effect: allow
   - action: shell
     resource: "*"
@@ -57,9 +57,9 @@ After `code`, `database`, or `contracts` subagents deliver their receipt, you MU
 4. **Findings classification**: Group by severity and category
 5. **Decision**:
    - **PASS**: No issues found → report success, task is done
-   - **FAIL**: Issues found → create fix plan in `tmp/fix/*.md` and delegate to original subagent
+   - **FAIL**: Issues found → create fix plan in `.tmp/fix/*.md` and delegate to original subagent
 
-## Fix Plan Format (`tmp/fix/<task-name>-fix.md`)
+## Fix Plan Format (`.tmp/fix/<task-name>-fix.md`)
 ```markdown
 # Fix Plan: <task-name>
 
@@ -99,7 +99,7 @@ Sequential or parallel groups.
 ...
 
 ### Fix Plan (if FAIL)
-- Fix plan created at: `tmp/fix/<task-name>-fix.md`
+- Fix plan created at: `.tmp/fix/<task-name>-fix.md`
 - Delegated to: <original subagent>
 ```
 
