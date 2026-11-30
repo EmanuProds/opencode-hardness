@@ -36,6 +36,8 @@ AGENTS_SRC="${REPO_DIR}/AGENTS.md"
 AGENTS_DST="${HOME}/.config/opencode/AGENTS.md"
 COMMANDS_SRC="${REPO_DIR}/commands"
 COMMANDS_DST="${HOME}/.config/opencode/commands"
+AGENTS_DEF_SRC="${REPO_DIR}/agents"
+AGENTS_DEF_DST="${HOME}/.config/opencode/agents"
 
 echo "==> Installing OpenCode plugins from opencode-hardness"
 
@@ -44,6 +46,9 @@ mkdir -p "${PLUGIN_DST_DIR}"
 
 # --- Ensure commands directory exists ---
 mkdir -p "${COMMANDS_DST}"
+
+# --- Ensure agents directory exists ---
+mkdir -p "${AGENTS_DEF_DST}"
 
 # --- Remove stale/obsolete plugin files from previous installs ---
 # Old file-plugin entrypoints (*.ts at root of plugins/)
@@ -155,6 +160,17 @@ if [[ -d "${COMMANDS_SRC}" ]]; then
   echo "   ${cmd_count} command(s) installed to ${COMMANDS_DST}"
 else
   echo "   WARNING: commands directory not found at ${COMMANDS_SRC}, skipping."
+fi
+
+# --- Install agent definitions ---
+if [[ -d "${AGENTS_DEF_SRC}" ]]; then
+  # Clean destination first to remove stale agents from previous installs
+  rm -f "${AGENTS_DEF_DST}"/*.md
+  cp -r "${AGENTS_DEF_SRC}"/* "${AGENTS_DEF_DST}/"
+  agent_count=$(ls -1 "${AGENTS_DEF_SRC}"/*.md 2>/dev/null | wc -l)
+  echo "   ${agent_count} agent definition(s) installed to ${AGENTS_DEF_DST}"
+else
+  echo "   WARNING: agents directory not found at ${AGENTS_DEF_SRC}, skipping."
 fi
 
 # --- Backup and install opencode.json ---
