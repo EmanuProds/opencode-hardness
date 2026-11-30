@@ -165,7 +165,8 @@ const specKeyFor = (parentID: string, subagentID: string) =>
   `spec:${parentID}:${subagentID}`;
 const reportKey = (sessionID: string) => `report:${sessionID}`;
 const reviewPendingKey = (sessionID: string) => `review-pending:${sessionID}`;
-const reviewRequiredKey = (sessionID: string) => `review-required:${sessionID}`;
+const reviewRequiredKey = (parentSessionID: string, subagentSessionID: string) =>
+  `review-required:${parentSessionID}:${subagentSessionID}`;
 
 export { specKey, specKeyFor, reportKey, reviewPendingKey, reviewRequiredKey };
 

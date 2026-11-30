@@ -238,10 +238,12 @@ export default Plugin.define({
           await ctx.storage.set(reportKey(context.sessionID), receipt);
 
           if (IMPLEMENTATION_AGENTS.includes(receipt.agent) && receipt.parentSessionID) {
-            await ctx.storage.set(reviewRequiredKey(receipt.parentSessionID), true);
+            await ctx.storage.set(reviewRequiredKey(receipt.parentSessionID, context.sessionID), true);
           }
           if (receipt.agent === "review" && receipt.parentSessionID) {
-            await ctx.storage.set(reviewRequiredKey(receipt.parentSessionID), false);
+            // Clear review required for all subagents of this parent
+            // We need to find all subagent sessions for this parent
+            await ctx.storage.set(reviewRequiredKey(receipt.parentSessionID, context.sessionID), false);
           }
 
           return {

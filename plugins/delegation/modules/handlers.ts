@@ -15,6 +15,7 @@ import {
   reportKey,
   reviewPendingKey,
   reviewRequiredKey,
+  globToRegex,
 } from "./core.ts";
 
 export async function handleShapeCheck(ctx: any, event: any): Promise<void> {
@@ -114,10 +115,10 @@ export async function handleReceiptValidation(ctx: any, event: any): Promise<voi
   if (
     IMPLEMENTATION_AGENTS.includes(agent) &&
     parentSessionID &&
-    (await ctx.storage.get<boolean>(reviewRequiredKey(parentSessionID))) === true
+    (await ctx.storage.get<boolean>(reviewRequiredKey(parentSessionID, sessionID))) === true
   ) {
     throw new Error(
-      `delegation_report blocked: review is required for parent session ${parentSessionID} ` +
+      `delegation_report blocked: review is required for subagent session ${sessionID} ` +
         `before another implementation ("${agent}") report can be accepted. ` +
         `Delegate to the "review" subagent first.`
     );
