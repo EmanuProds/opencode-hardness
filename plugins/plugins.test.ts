@@ -60,16 +60,16 @@ describe("Integration: Full Orchestration Flow", () => {
     const options = resolveOptions({
       stackScopes: {
         code: { dir: "src", exts: [".ts", ".js"] },
-        orchestrate: { dir: "tmp/plans", exts: [".md"] },
-        review: { dir: "tmp/fix", exts: [".md"] }
+        orchestrate: { dir: ".tmp/plans", exts: [".md"] },
+        review: { dir: ".tmp/fix", exts: [".md"] }
       }
     });
     // code agent can edit src/
     assert.ok(isInsideScope("src/foo.ts", options.stackScopes.code));
     // orchestrate cannot edit src/
     assert.ok(!isInsideScope("src/foo.ts", options.stackScopes.orchestrate));
-    // orchestrate can edit tmp/plans/
-    assert.ok(isInsideScope("tmp/plans/plan.md", options.stackScopes.orchestrate));
+    // orchestrate can edit .tmp/plans/
+    assert.ok(isInsideScope(".tmp/plans/plan.md", options.stackScopes.orchestrate));
   });
 
   it("memory store - database can be created", async () => {
@@ -89,7 +89,7 @@ describe("Integration: Full Orchestration Flow", () => {
 
   it("end-to-end: plan -> code -> gate -> receipt -> review flow components", async () => {
     // 1. Plan exists
-    const planDir = join(TEST_DIR, "tmp", "plans");
+    const planDir = join(TEST_DIR, ".tmp", "plans");
     mkdirSync(planDir, { recursive: true });
     writeFileSync(join(planDir, "test.md"), "# Plan\n## Objective\nTest\n");
     

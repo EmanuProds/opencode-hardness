@@ -53,7 +53,7 @@ export async function handleReviewTrigger(ctx: any, event: any): Promise<void> {
     message:
       `delegation[session=${event.sessionID}][agent=${agent}]: subagent delivered a receipt. ` +
       `MANDATORY: trigger the "review" subagent to validate the work before completing. ` +
-      `If review FAILS, it will create a fix plan in tmp/fix/ and delegate back to "${agent}".`,
+      `If review FAILS, it will create a fix plan in .tmp/fix/ and delegate back to "${agent}".`,
   });
 }
 
