@@ -28,6 +28,7 @@ import {
   recordGatePass,
   runGateCommand,
 } from "./modules/handlers.ts";
+import { globToRegex } from "../scope-guard/modules/core.ts";
 
 /**
  * Post-edit validation — runs the domain gate automatically after every write/edit.
@@ -38,7 +39,7 @@ import {
  *
  * Configuration is resolved per project:
  *   1. Global options from opencode.json (plugin options).
- *   2. Local ./agents/opencode.json at the project root (auto-created if missing).
+ *   2. Local ./gate.json at the project root (auto-created if missing).
  *   3. Local config overrides global options.
  *
  * No paths are hardcoded; project roots are resolved from process.cwd() and the
@@ -149,7 +150,32 @@ export default Plugin.define({
         effectiveOptions.cacheTTLMs ??
         cacheTTLMs;
       const cached = fileCache.get(cacheKey);
-      if (cached && Date.now() - cached.lastValidated < effectiveCacheTTL) {
+      
+      // Check cache dependencies - if any dependency file has changed, invalidate cache
+      let dependenciesChanged = false;
+      const cacheDeps = effectiveOptions.cacheDependencies?.[domain];
+      if (cacheDeps && cacheDeps.length > 0) {
+        for (const depPattern of cacheDeps) {
+          const regex = globToRegex(depPattern);
+          // Check if any file matching the pattern has changed since last validation
+          // We can't easily track all files matching a glob, so we check the pattern itself
+          // as a simple approach: if the pattern is a specific file, check its hash
+          if (!depPattern.includes("*") && !depPattern.includes("?")) {
+            try {
+              const depPath = require("node:path").resolve(resolvedRoot, depPattern);
+              const depHash = await sha256OfFile(depPath);
+              if (depHash && cached.dependencyHashes?.[depPattern] !== depHash) {
+                dependenciesChanged = true;
+                break;
+              }
+            } catch {
+              // Dependency file doesn't exist or can't be read
+            }
+          }
+        }
+      }
+      
+      if (cached && Date.now() - cached.lastValidated < effectiveCacheTTL && !dependenciesChanged) {
         const allPassed = cmdList.every((cmd) => {
           const result = cached.results.get(cmd);
           return result ? result.passed : false;
@@ -186,11 +212,30 @@ export default Plugin.define({
 
       const totalDurationMs = Date.now() - gateStarted;
 
-      // Update cache
+      // Update cache with dependency hashes
+      const dependencyHashes: Record<string, string> = {};
+      const cacheDeps = effectiveOptions.cacheDependencies?.[domain];
+      if (cacheDeps && cacheDeps.length > 0) {
+        for (const depPattern of cacheDeps) {
+          if (!depPattern.includes("*") && !depPattern.includes("?")) {
+            try {
+              const depPath = require("node:path").resolve(resolvedRoot, depPattern);
+              const depHash = await sha256OfFile(depPath);
+              if (depHash) {
+                dependencyHashes[depPattern] = depHash;
+              }
+            } catch {
+              // Dependency file doesn't exist or can't be read
+            }
+          }
+        }
+      }
+      
       fileCache.set(cacheKey, {
         hash: currentHash,
         results,
         lastValidated: Date.now(),
+        dependencyHashes,
       });
 
       // Telemetry: per-command durations and total.

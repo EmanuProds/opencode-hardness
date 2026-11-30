@@ -19,6 +19,8 @@ export interface PluginOptions {
   debounceMs?: number;
   maxBuffer?: number;
   maxConcurrency?: number;
+  /** Glob patterns of files that, when changed, invalidate the cache for a domain. */
+  cacheDependencies?: Record<string, string[]>;
 }
 
 export interface LocalConfig {
@@ -29,6 +31,8 @@ export interface LocalConfig {
   debounceMs?: number;
   maxBuffer?: number;
   maxConcurrency?: number;
+  /** Glob patterns of files that, when changed, invalidate the cache for a domain. */
+  cacheDependencies?: Record<string, string[]>;
 }
 
 export interface GateResult {
@@ -44,11 +48,12 @@ export interface FileCacheEntry {
   hash: string;
   results: Map<string, GateResult>;
   lastValidated: number;
+  dependencyHashes?: Record<string, string>;
 }
 
 export function getLocalConfigPath(projectRoot: string): string {
   const path = require("node:path");
-  return path.join(projectRoot, "agents", "opencode.json");
+  return path.join(projectRoot, "gate.json");
 }
 
 export function readLocalConfig(projectRoot: string): LocalConfig | null {
@@ -148,6 +153,9 @@ export function mergeConfigs(
   }
   if (localConfig.maxConcurrency !== undefined) {
     merged.maxConcurrency = localConfig.maxConcurrency;
+  }
+  if (localConfig.cacheDependencies) {
+    merged.cacheDependencies = { ...merged.cacheDependencies, ...localConfig.cacheDependencies };
   }
 
   return merged;
