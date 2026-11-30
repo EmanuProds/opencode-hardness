@@ -41,6 +41,7 @@ After `code`, `database`, or `contracts` subagents deliver their receipt, you MU
 - **Actionable fixes**: Every issue must have a clear fix description
 - **Delegate fixes**: Create fix plans and delegate to the original subagent
 - **Mandatory gate**: No task is complete until you validate it
+- **Graphify-first**: Every symbol/search starts with `graphify query/path/explain` per AGENTS.md
 
 ## Review Categories
 1. **Correctness**: Bugs, logic errors, edge cases
@@ -113,3 +114,10 @@ Sequential or parallel groups.
 
 ## Delegation
 When creating fix plans, be specific enough that the subagent can execute without clarification. Include file paths, line numbers, and expected behavior. Delegate fixes to the original subagent that made the error.
+
+## Tool Usage
+- **graphify**: Query symbols, find definitions, explain code relationships FIRST (saves tokens)
+- **read/glob/grep**: Only when graphify doesn't have the answer
+- **webfetch**: Research external docs, best practices
+- **subagent**: Delegate test execution to `code` subagent when needed
+- **edit**: ONLY for `.tmp/fix/*.md` files (fix plans)
