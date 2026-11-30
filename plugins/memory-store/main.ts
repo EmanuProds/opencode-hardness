@@ -77,7 +77,6 @@ function initialize(resolvedDbPath: string, wantFts: boolean): Database {
 
   // Clean up expired memories on initialization
   cleanupExpiredMemories(database);
-}
 
   database.run(`
     CREATE TABLE IF NOT EXISTS memories (

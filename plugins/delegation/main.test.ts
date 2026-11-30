@@ -118,15 +118,15 @@ describe("validateCriteria", () => {
 });
 
 describe("validateAllowedFiles", () => {
-  it("returns empty when all files are allowed", () => {
+  it("returns empty when all files are allowed (directory prefix)", () => {
     assert.deepStrictEqual(
-      validateAllowedFiles(["src/a.ts", "src/b.ts"], ["src/"]),
+      validateAllowedFiles(["src/a.ts", "src/b.ts"], ["src/**"]),
       []
     );
   });
   it("returns unauthorized files", () => {
     assert.deepStrictEqual(
-      validateAllowedFiles(["src/a.ts", "etc/passwd"], ["src/"]),
+      validateAllowedFiles(["src/a.ts", "etc/passwd"], ["src/**"]),
       ["etc/passwd"]
     );
   });
@@ -135,6 +135,12 @@ describe("validateAllowedFiles", () => {
   });
   it("returns empty when allowedFiles is empty", () => {
     assert.deepStrictEqual(validateAllowedFiles(["anything"], []), []);
+  });
+  it("supports glob patterns with wildcards", () => {
+    assert.deepStrictEqual(
+      validateAllowedFiles(["src/foo.ts", "src/bar.ts", "test/foo.ts"], ["src/*.ts"]),
+      ["test/foo.ts"]
+    );
   });
 });
 
@@ -351,7 +357,7 @@ describe("handleReceiptValidation", () => {
     await assert.rejects(() => handleReceiptValidation(ctx, event), /required identifier/);
   });
 
-  it("blocks when review is required for parent", async () => {
+  it("blocks when review is required for subagent session", async () => {
     const ctx = createMockContext({
       sessions: { child: { agent: "code", parentID: "parent" } },
     });
@@ -360,7 +366,7 @@ describe("handleReceiptValidation", () => {
       createdAt: Date.now(),
       ttlMs: 60_000,
     });
-    await ctx.storage.set(reviewRequiredKey("parent"), true);
+    await ctx.storage.set(reviewRequiredKey("parent", "child"), true);
     const event = {
       tool: "report",
       sessionID: "child",

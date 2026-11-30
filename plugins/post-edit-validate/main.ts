@@ -155,7 +155,7 @@ export default Plugin.define({
       let dependenciesChanged = false;
       const cacheDeps = effectiveOptions.cacheDependencies?.[domain];
       if (cacheDeps && cacheDeps.length > 0) {
-        for (const depPattern of cacheDeps) {
+        for (const depPattern of cacheDepsForUpdate) {
           const regex = globToRegex(depPattern);
           // Check if any file matching the pattern has changed since last validation
           // We can't easily track all files matching a glob, so we check the pattern itself
@@ -214,9 +214,9 @@ export default Plugin.define({
 
       // Update cache with dependency hashes
       const dependencyHashes: Record<string, string> = {};
-      const cacheDeps = effectiveOptions.cacheDependencies?.[domain];
-      if (cacheDeps && cacheDeps.length > 0) {
-        for (const depPattern of cacheDeps) {
+      const cacheDepsForUpdate = effectiveOptions.cacheDependencies?.[domain];
+      if (cacheDepsForUpdate && cacheDepsForUpdate.length > 0) {
+        for (const depPattern of cacheDepsForUpdate) {
           if (!depPattern.includes("*") && !depPattern.includes("?")) {
             try {
               const depPath = require("node:path").resolve(resolvedRoot, depPattern);
