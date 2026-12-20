@@ -6,7 +6,7 @@
 // github.com/EmanuProds/opencode-desktop-titlebar (442 linhas),
 // com a mesma semântica:
 //
-//   - 6 ajustes, todos trocas de mesmo tamanho em bytes dentro do
+//   - 7 ajustes, todos trocas de mesmo tamanho em bytes dentro do
 //     app.asar — nada se desloca, nenhum outro entry é afetado;
 //   - se um snippet não é encontrado, aborta SEM tocar no arquivo;
 //   - pós-condição: sintaxe do trecho do overlay validada com
@@ -133,6 +133,19 @@ func patches() []patch {
 				b("e.platform.os[1] ===" + bt + "i" + bt + "  ?4:8"),
 			},
 			b("e.platform.os[1] ===" + bt + "i" + bt + "  ?8:8"),
+			nil,
+		},
+		{
+			// Oculta o botão de update embutido: a lista de ids do
+			// registry `titlebar-item` (RR) é esvaziada via slice(0,0)
+			// com padding de espaços p/ manter o mesmo tamanho. Esse
+			// registry só carrega o item de update (variantes web e
+			// desktop), então nada mais some da titlebar. Updates do
+			// app chegam pelo rebuild da distro, não pelo botão.
+			"titlebar: hide update button (empty titlebar items)",
+			rendererGlob,
+			[][]byte{b("ids:N(()=>t().map(e=>e.id),void 0,{equals:")},
+			b("ids:N(()=>t().slice(0,0)  ,void 0,{equals:"),
 			nil,
 		},
 	}

@@ -7,11 +7,14 @@ como no Windows (janela sem frame nativo + barra do próprio app com
 
 ## O que faz
 
-Seis trocas de **mesmo tamanho em bytes** dentro do `app.asar`
+Sete trocas de **mesmo tamanho em bytes** dentro do `app.asar`
 (main + renderer), trocando testes `win32`/`windows` por checagens
-equivalentes que incluem o Linux. Sem rebuild de asar, sem deslocar
-offsets. Se um snippet não é encontrado (bundle mudou), **aborta sem
-tocar em nada**. Depois de patchear, valida a sintaxe do trecho do
+equivalentes que incluem o Linux. A sétima oculta o botão de update
+embutido esvaziando a lista de itens da titlebar (o registry
+`titlebar-item` só carrega esse item; updates chegam pelo rebuild
+da imagem). Sem rebuild de asar, sem deslocar offsets. Se um
+snippet não é encontrado (bundle mudou), **aborta sem tocar em
+nada**. Depois de patchear, valida a sintaxe do trecho do
 overlay com `node --check` — sem node ou com erro de parse, sai
 com erro (nunca instala cego).
 
