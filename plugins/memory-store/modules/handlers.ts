@@ -12,8 +12,13 @@ import {
 } from "./core.ts";
 
 export interface StoreInput {
-  key: string;
+  key?: string;
   value: string;
+  // Quando `key` não é informada, compõe-se a chave a partir de domain:subject:detail
+  // (convenção do AGENTS.md). `detail` é obrigatório quando `domain` é usado.
+  domain?: string;
+  subject?: string;
+  detail?: string;
   namespace?: string;
   tags?: string[];
   confidence?: number;
@@ -51,6 +56,24 @@ export class MemoryHandlers {
 
   /* ---------------------------------------------------------- store */
   async store(input: StoreInput): Promise<{ content: string }> {
+    // Resolve a chave: usa `key` quando informada, senão compõe domain:subject:detail.
+    let key = input.key;
+    if (!key) {
+      if (!input.domain) {
+        return {
+          content:
+            "error: informe 'key' ou 'domain' (com 'detail') para armazenar a memória.",
+        };
+      }
+      if (!input.detail) {
+        return {
+          content:
+            "error: 'detail' é obrigatório quando se usa 'domain' para compor a chave.",
+        };
+      }
+      key = `${input.domain}:${input.subject ?? "global"}:${input.detail}`;
+    }
+
     const namespace = input.namespace ?? "global";
     const hash = await hashValue(input.value);
     const now = Math.floor(Date.now() / 1000);
@@ -63,18 +86,18 @@ export class MemoryHandlers {
       .query(
         "SELECT * FROM memories WHERE namespace = ? AND key = ?",
       )
-      .get(namespace, input.key) as MemoryRow | null;
+      .get(namespace, key) as MemoryRow | null;
 
     if (existing) {
       if (existing.content_hash === hash) {
         return {
-          content: `unchanged: ${namespace}/${input.key} already holds this exact value.`,
+          content: `unchanged: ${namespace}/${key} already holds this exact value.`,
         };
       }
       if (input.overwrite !== true) {
         return {
           content: [
-            `conflict: ${namespace}/${input.key} already exists with a different value.`,
+            `conflict: ${namespace}/${key} already exists with a different value.`,
             "",
             `existing: ${existing.value}`,
             `proposed: ${input.value}`,
@@ -99,7 +122,7 @@ export class MemoryHandlers {
           hash,
           expires_at,
           namespace,
-          input.key,
+          key,
         );
 
       this.db
@@ -107,7 +130,7 @@ export class MemoryHandlers {
           `INSERT INTO memory_conflicts (namespace, key, existing_value, proposed_value, resolution)
            VALUES (?, ?, ?, ?, 'replaced')`,
         )
-        .run(namespace, input.key, existing.value, input.value);
+        .run(namespace, key, existing.value, input.value);
 
       if (this.ftsEnabled) {
         this.db.query("DELETE FROM memories_fts WHERE rowid = ?").run(existing.id);
@@ -115,11 +138,11 @@ export class MemoryHandlers {
           .query(
             "INSERT INTO memories_fts(rowid, key, value) VALUES (?, ?, ?)",
           )
-          .run(existing.id, input.key, input.value);
+          .run(existing.id, key, input.value);
       }
 
       return {
-        content: `replaced: ${namespace}/${input.key} (previous value archived in memory_conflicts).`,
+        content: `replaced: ${namespace}/${key} (previous value archived in memory_conflicts).`,
       };
     }
 
@@ -129,7 +152,7 @@ export class MemoryHandlers {
          VALUES (?, ?, ?, ?, ?, 'agent', ?, ?)`,
       )
       .run(
-        input.key,
+        key,
         input.value,
         namespace,
         JSON.stringify(input.tags ?? []),
@@ -143,7 +166,7 @@ export class MemoryHandlers {
         .query(
           "SELECT id, key, value FROM memories WHERE namespace = ? AND key = ?",
         )
-        .get(namespace, input.key) as MemoryRow;
+        .get(namespace, key) as MemoryRow;
       this.db
         .query(
           "INSERT INTO memories_fts(rowid, key, value) VALUES (?, ?, ?)",
@@ -151,7 +174,7 @@ export class MemoryHandlers {
         .run(inserted.id, inserted.key, inserted.value);
     }
 
-    return { content: `stored: ${namespace}/${input.key}` };
+    return { content: `stored: ${namespace}/${key}` };
   }
 
   /* ---------------------------------------------------------- recall */
