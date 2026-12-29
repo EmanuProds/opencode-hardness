@@ -1,6 +1,8 @@
 ---
+name: database
 description: Database schemas, migrations, and query safety
 mode: primary
+steps: 40
 permissions:
   - action: subagent
     resource: "*"

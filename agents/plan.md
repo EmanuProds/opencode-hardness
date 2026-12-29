@@ -1,6 +1,8 @@
 ---
+name: plan
 description: Planner — researches and writes actionable plans; never executes
 mode: primary
+steps: 30
 permissions:
   - action: subagent
     resource: "*"

@@ -1,6 +1,8 @@
 ---
+name: review
 description: Code review with evidence — read-only on source
 mode: primary
+steps: 30
 permissions:
   - action: subagent
     resource: "*"

@@ -8,6 +8,13 @@
       "action": "subagent",
       "resource": "*",
       "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*",
+      "effect": "deny"
     }
-  ]
+  ],
+  "formatter": true,
+  "snapshots": true
 }

@@ -1,6 +1,8 @@
 ---
+name: contracts
 description: API contracts — OpenAPI/schema-first design and compatibility
 mode: primary
+steps: 40
 permissions:
   - action: subagent
     resource: "*"

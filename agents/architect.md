@@ -1,6 +1,8 @@
 ---
+name: architect
 description: Architect — design decisions, ADRs, trade-offs; read-only on source
 mode: primary
+steps: 30
 permissions:
   - action: subagent
     resource: "*"

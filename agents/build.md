@@ -1,6 +1,8 @@
 ---
+name: build
 description: Primary executor — implements ready-made plans and runs project gates
 mode: primary
+steps: 50
 permissions:
   - action: subagent
     resource: "*"

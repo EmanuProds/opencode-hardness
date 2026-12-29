@@ -89,12 +89,30 @@ servers (Context7 recommended). Restart OpenCode.
 > The `plugins` key in `opencode.json` is only needed for npm packages,
 > explicit local paths with options, or enabling/disabling plugins by ID.
 
-## Gate configuration (post-edit-validate)
+## Formatters, LSP and snapshots
 
-No manual `gate.json` needed. The plugin auto-detects the project root
-(`.git/`, `package.json`, `go.mod`, `Cargo.toml`, `pyproject.toml`), creates a
-local `gate.json` if missing, and generates `gateCommands` for the detected
-stack. Edit that generated file to customize.
+- **Formatters** are disabled by default in OpenCode. This repo enables them by
+  default in `opencode.json` (`"formatter": true`); built-ins (gofmt, prettier,
+  ruff, rustfmt, shfmt, …) run only when their executable and project
+  requirements are present. Override or add custom formatters per project via the
+  `formatter` object (see https://opencode.ai/docs/formatters/).
+- **LSP** is also disabled by default. The example uses `"lsp": true`, which
+  enables every built-in LSP whose binary is installed (gopls, vtsls,
+  rust-analyzer, pyright, …). Install the binaries you need (or set
+  `OPENCODE_DISABLE_LSP_DOWNLOAD=true` to skip auto-downloads). Per-server
+  overrides (`disabled`, `command`, `extensions`, `env`, `initialization`) go
+  under `lsp.<name>`.
+- **Snapshots** are enabled (`"snapshots": true`) so file edits can be reverted.
+- **Compaction** is enabled by default (`compaction.auto` + `background`) to
+  keep long sessions within the model's context window; tune `keep.tokens` if
+  exact recent details matter.
+- **External directories** are denied by default (`external_directory: deny`)
+  for hardening; allow specific paths via permission rules when needed.
+- Each agent declares a `name` (stable ID, independent of file path) and a
+  `steps` cap to avoid runaway loops.
+- OpenCode also reads nested `AGENTS.md` (nearest-first) and files listed in
+  `instructions` (globs/URLs). Put repo-wide guidance at the project root and
+  narrower guidance closer to the code. See https://opencode.ai/docs/instructions/.
 
 ## Tests
 

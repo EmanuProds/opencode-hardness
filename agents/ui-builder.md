@@ -1,6 +1,8 @@
 ---
+name: ui-builder
 description: UI builder — follows the project's design system and components
 mode: primary
+steps: 50
 permissions:
   - action: subagent
     resource: "*"

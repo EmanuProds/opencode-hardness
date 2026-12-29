@@ -1,6 +1,8 @@
 ---
+name: troubleshooter
 description: Troubleshooter — reproduce, isolate, find root cause; no edits
 mode: primary
+steps: 30
 permissions:
   - action: subagent
     resource: "*"

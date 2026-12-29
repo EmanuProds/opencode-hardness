@@ -3,14 +3,32 @@
   "instructions": [
     "~/.config/opencode/AGENTS.md"
   ],
+  "default_agent": "build",
   "permissions": [
     {
       "action": "subagent",
       "resource": "*",
       "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*",
+      "effect": "deny"
     }
   ],
+  "formatter": true,
+  "compaction": {
+    "auto": true,
+    "background": true,
+    "keep": { "tokens": 15000 }
+  },
+  "snapshots": true,
   "mcp": {
+    "timeout": {
+      "catalog": 30000,
+      "execution": 300000,
+      "startup": 30000
+    },
     "servers": {
       "context7": {
         "type": "remote",
@@ -22,46 +40,8 @@
       }
     }
   },
-  "model": "<provider>/<model>",
-  "provider": {
-    "<provider>": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "<Your Provider>",
-      "options": {
-        "baseURL": "<your-base-url>",
-        "apiKey": "{file:~/.config/opencode/secrets/<provider>.key}"
-      },
-      "models": {
-        "<model>": {
-          "name": "<Model>",
-          "limit": {
-            "context": 200000,
-            "output": 8192
-          }
-        }
-      }
-    }
-  },
-  "lsp": {
-    "go": {
-      "command": ["gopls"],
-      "extensions": [".go"]
-    },
-    "typescript": {
-      "command": ["vtsls", "--stdio"],
-      "extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]
-    },
-    "python": {
-      "command": ["ty", "server"],
-      "extensions": [".py", ".pyi"]
-    },
-    "sql": {
-      "command": ["sqls"],
-      "extensions": [".sql"]
-    },
-    "yaml": {
-      "command": ["yaml-language-server"],
-      "extensions": [".yaml", ".yml"]
-    }
-  }
+  "lsp": true,
+  "skills": [
+    "~/.agents/skills"
+  ]
 }

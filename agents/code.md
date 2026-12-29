@@ -1,6 +1,8 @@
 ---
+name: code
 description: Fast, focused code implementation following existing patterns
 mode: primary
+steps: 50
 permissions:
   - action: subagent
     resource: "*"

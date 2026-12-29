@@ -1,6 +1,8 @@
 ---
+name: docs
 description: Technical documentation derived from verified code
 mode: primary
+steps: 40
 permissions:
   - action: subagent
     resource: "*"
