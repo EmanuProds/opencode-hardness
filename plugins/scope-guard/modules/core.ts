@@ -302,6 +302,22 @@ export const KNOWN_TOOLS = new Set([
   "automation",
 ]);
 
+/**
+ * MCP servers declared in opencode.json expose tools as `<server>_<tool>`.
+ * The server names come from ctx.mcp.list(), so any user's MCP works without
+ * a hardcoded allowlist.
+ */
+export function isKnownTool(
+  tool: string,
+  mcpServers: Iterable<string> = [],
+): boolean {
+  const normalized = tool.replace(/\./g, "_");
+  if (KNOWN_TOOLS.has(normalized)) return true;
+  const servers = mcpServers instanceof Set ? mcpServers : new Set(mcpServers);
+  const [server, ...rest] = normalized.split("_");
+  return rest.join("_").length > 0 && servers.has(server);
+}
+
 export interface ToolCallRecord {
   tool: string;
   timestamp: number;

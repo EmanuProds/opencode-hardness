@@ -6,7 +6,7 @@
 import {
   WRITE_TOOLS,
   READ_TOOLS,
-  KNOWN_TOOLS,
+  isKnownTool,
   BUILTIN_POLICIES,
   LOOP_WINDOW_MS,
   MAX_CALLS_PER_TOOL,
@@ -328,6 +328,7 @@ export async function handleToolBeforeLoop(
   loopWindowMs: number,
   maxCallsPerTool: number,
   maxTotalCalls: number,
+  mcpServers: Iterable<string> = [],
 ): Promise<void> {
   if (!ctx.storage) return;
   const sessionID = event.sessionID;
@@ -337,10 +338,10 @@ export async function handleToolBeforeLoop(
   const history: ToolCallRecord[] = (await ctx.storage.get(callsKey)) ?? [];
   const recent = history.filter((r) => now - r.timestamp < loopWindowMs);
 
-  // Normalize tool name (dot <-> underscore) before the known-tools
-  // lookup, so `delegation.report` and `delegation_report` match.
+  // Normalize tool name (dot <-> underscore) before storing the call,
+  // so `delegation.report` and `delegation_report` share a bucket.
   const normalizedTool = event.tool.replace(/\./g, "_");
-  if (!KNOWN_TOOLS.has(normalizedTool)) {
+  if (!isKnownTool(event.tool, mcpServers)) {
     throw new Error(
       `blocked by scope-guard: tool "${event.tool}" is not a known OpenCode tool. ` +
         `This may be an execution loop. Check the tool name and try again.`

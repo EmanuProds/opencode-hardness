@@ -8,6 +8,7 @@ import {
   WRITE_TOOLS,
   READ_TOOLS,
   KNOWN_TOOLS,
+  isKnownTool,
   BUILTIN_POLICIES,
   LOOP_WINDOW_MS,
   MAX_CALLS_PER_TOOL,
@@ -112,6 +113,22 @@ export default Plugin.define({
       });
     }
 
+    // MCP servers come from the host catalog, so any user's MCP works without
+    // a hardcoded allowlist. Refreshed on demand when a tool name is unknown.
+    let mcpServers: string[] = [];
+    const refreshMcpServers = async () => {
+      try {
+        const listed = await ctx.mcp?.list?.();
+        const entries = Array.isArray(listed) ? listed : listed?.data;
+        if (Array.isArray(entries)) {
+          mcpServers = entries.map((s) => s.name).filter(Boolean);
+        }
+      } catch {
+        // Catalog unavailable — keep the last known names.
+      }
+    };
+    await refreshMcpServers();
+
     // 2. The safety net — throws before the tool runs.
     await ctx.tool.hook("execute.before", async (event) => {
       await handleSecretAccess(
@@ -126,7 +143,12 @@ export default Plugin.define({
       await handleToolBeforeWrite(ctx, event, stackScopes);
       await handleToolBeforeConcurrency(ctx, event, concurrencyLimit);
       await handleToolBeforeReport(ctx, event);
-      await handleToolBeforeLoop(ctx, event, loopWindowMs, maxCallsPerTool, maxTotalCalls);
+      if (!isKnownTool(event.tool, mcpServers)) {
+        await refreshMcpServers();
+      }
+      await handleToolBeforeLoop(
+        ctx, event, loopWindowMs, maxCallsPerTool, maxTotalCalls, mcpServers,
+      );
     });
 
     // 3. Repair the merge order of the built-in agents.

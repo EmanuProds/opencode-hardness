@@ -7,6 +7,7 @@ import scopeGuardPlugin, {
   normalizePath,
   isInsideScope,
   KNOWN_TOOLS,
+  isKnownTool,
   matchesSecretPath,
   matchesSecretContent,
   denialSecretMessage,
@@ -123,6 +124,22 @@ describe("scope-guard helpers", () => {
     });
     it("contains automation tool", () => {
       assert.ok(KNOWN_TOOLS.has("automation"));
+    });
+  });
+
+  describe("isKnownTool", () => {
+    it("accepts standard and dotted tools", () => {
+      assert.equal(isKnownTool("read"), true);
+      assert.equal(isKnownTool("memory.recall"), true);
+    });
+    it("accepts MCP tools from declared servers only", () => {
+      assert.equal(isKnownTool("context7_get-library-docs", ["context7", "shadcn"]), true);
+      assert.equal(isKnownTool("anytype.get_object", ["anytype"]), true);
+      assert.equal(isKnownTool("unknown_server_call", ["context7"]), false);
+      assert.equal(isKnownTool("context7_", ["context7"]), false);
+    });
+    it("rejects unknown non-MCP tools", () => {
+      assert.equal(isKnownTool("finish"), false);
     });
   });
 
