@@ -1,0 +1,67 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "~/.config/opencode/AGENTS.md"
+  ],
+  "permissions": [
+    {
+      "action": "subagent",
+      "resource": "*",
+      "effect": "deny"
+    }
+  ],
+  "mcp": {
+    "servers": {
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:CONTEXT7_API_KEY}"
+        }
+      }
+    }
+  },
+  "model": "<provider>/<model>",
+  "provider": {
+    "<provider>": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "<Your Provider>",
+      "options": {
+        "baseURL": "<your-base-url>",
+        "apiKey": "{file:~/.config/opencode/secrets/<provider>.key}"
+      },
+      "models": {
+        "<model>": {
+          "name": "<Model>",
+          "limit": {
+            "context": 200000,
+            "output": 8192
+          }
+        }
+      }
+    }
+  },
+  "lsp": {
+    "go": {
+      "command": ["gopls"],
+      "extensions": [".go"]
+    },
+    "typescript": {
+      "command": ["vtsls", "--stdio"],
+      "extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]
+    },
+    "python": {
+      "command": ["ty", "server"],
+      "extensions": [".py", ".pyi"]
+    },
+    "sql": {
+      "command": ["sqls"],
+      "extensions": [".sql"]
+    },
+    "yaml": {
+      "command": ["yaml-language-server"],
+      "extensions": [".yaml", ".yml"]
+    }
+  }
+}

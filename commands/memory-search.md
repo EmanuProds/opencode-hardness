@@ -1,7 +1,5 @@
 ---
 description: Search memory facts by text query
-agent: orchestrate
-model: freellmapi/auto:orchastrate
 ---
 
 Search the memory store for facts matching a query.

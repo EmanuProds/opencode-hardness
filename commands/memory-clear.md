@@ -1,7 +1,5 @@
 ---
 description: Clear all facts in a namespace
-agent: orchestrate
-model: freellmapi/auto:orchastrate
 ---
 
 Clear all facts in a namespace.

@@ -1,7 +1,5 @@
 ---
 description: List session checkpoints
-agent: orchestrate
-model: freellmapi/auto:orchastrate
 ---
 
 List stored session checkpoints, newest first.

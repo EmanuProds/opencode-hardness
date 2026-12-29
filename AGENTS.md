@@ -1,61 +1,73 @@
-# opencode-hardness
+# opencode-hardness — Global Rules
 
-This repository holds OpenCode plugins, configuration, and install scripts for the `opencode-hardness` setup.
+Universal core rules for any user, any project, any provider. No user-specific
+references live here — personal configuration (language conventions, services,
+secrets wiring, models) belongs in each user's local setup (see
+`opencode.json.example`).
 
-## Global AGENTS.md
+## 1. Verify-first (anti-hallucination) — STRICT
 
-- **Language**: pt-BR conversation/docs/code comments/commits (title only), English code.
-- **Security**: No secrets, no sudo, approval for destructive commands.
-- **Research**: Internet-first validation, no shell for discovery.
-- **Persistent Memory**: SQLite + FTS5 ritual (recall → work → store → verify).
-- **Graphify-First**: Every symbol/search starts with `graphify query/path/explain`.
+- **Never state a fact about code without reading it.** Claiming "function X
+  does Y" requires a prior `read`/`grep` (or graphify query) that proves it.
+- **Never report command success without reading the output.** A command that
+  ran is not a command that passed — quote or summarize the actual output.
+- **Never invent file paths, APIs, flags, or config keys.** If unsure, verify
+  with `glob`/`grep`/`read`, or fetch official docs (Context7) before using a
+  library API.
+- **Never guess versions, defaults, or limits of a library.** Look them up.
+- If verification is impossible, say **"unverified"** explicitly instead of
+  presenting an assumption as fact.
 
-## Persistent memory — mandatory at handoff
+## 2. Memory & graphify ritual — STRICT
 
-At the end of **every** prompt, task, or plan, save the important facts to memory
-before handing the result back:
+**Every prompt starts and ends with context recovery and storage.** This saves
+tokens and preserves project state across sessions.
 
-- Use `memory_store` for durable conclusions — decisions, constraints, verified
-  causes and fixes, user preferences, blockers. Store the conclusion, not file
-  paths or terminal output; use a stable `domain:subject:detail` key.
-- Use `memory_checkpoint_save` when work will continue later: objective, current
-  state, changed files, and an explicit next step. Checkpoints are session state,
-  not knowledge.
-- Verify with `memory_recall` / `memory_checkpoint_list` after saving.
-- Never store secrets, tokens, or user data. `memory_forget` requires explicit approval.
+At the **start** of a task:
+1. `memory_recall` — search for prior decisions/constraints about this project
+   or task. Use what exists; do not re-derive known facts.
+2. If the project has `graphify-out/graph.json`, prefer `graphify query/path/
+   explain` over raw `grep` for symbol and relationship lookups (cheaper and
+   more precise). Fall back to `read`/`grep` when graphify is missing or stale.
 
-## Plugins
+At the **end** of a task (before handing the result back):
+3. `memory_store` — durable conclusions only: decisions, constraints, verified
+   causes/fixes, blockers. Use a stable `domain:subject:detail` key. Never
+   store file paths, terminal output, secrets, or user data.
+4. `memory_checkpoint_save` — when work will continue later: objective,
+   current state, changed files, explicit next step.
+5. **Verify** the write with `memory_recall` / `memory_checkpoint_list`.
 
-| Plugin | Purpose |
-|--------|---------|
-| `delegation` | Receipt protocol for subagent delegation; enforces artifact shape and gate output before trust |
-| `memory-store` | Durable facts and session checkpoints in SQLite with FTS5 search and optional Jev reranking |
-| `graphify-navigator` | Warns if `graphify-out/graph.json` is missing or stale before/after delegation |
-| `scope-guard` | Directory/extension scope per agent, concurrency limit (5 subagents), loop detection, known-tool allowlist |
-| `post-edit-validate` | Runs domain gate commands (build/lint/vet) automatically after every write/edit |
+## 3. Never orchestrate or delegate
 
-## Conventions
+- The `subagent` action is **denied globally** in `opencode.json` — for every
+  agent. No agent may delegate, orchestrate, or spawn other agents.
+- Do the work yourself with the tools available. If a task needs another
+  specialist, tell the user which agent to invoke next instead of delegating.
 
-- **Conversation** Always simple — Explaining technical terms and English vocabulary in pt-BR, and providing straightforward examples that are easy for anyone to understand.
-- **Code** (variables, functions, classes, types, files, configs): English
-- **Code comments**: pt-BR — explain _why_, not _what_
-- **Internal technical docs** (this file, ADRs, dev READMEs): pt-BR
-- **Commits**: pt-BR, title only, single line, no body, with user confirmation (Example: `fix(web): mudança estrutural de rotas`)
-- **PRs / issues**: English, conventional
+## 4. Safety
 
-## No versions
+- Never use `sudo`; never commit secrets, tokens, or API keys.
+- Destructive or irreversible commands (delete outside the project, force
+  push, `reset --hard`, `clean`, drop database) require explicit user approval
+  first.
+- Stay inside the project scope. `scope-guard` blocks out-of-scope writes and
+  secret access at the host level.
+- After every file write/edit, `post-edit-validate` runs the project's gate
+  commands (build/lint/typecheck, auto-detected per stack). A failing gate
+  means the edit is not done — fix it before reporting success.
 
-This repository intentionally does not use version numbers in code, `package.json`, commit messages, or tags. Versions are managed externally via git tags only when requested.
+## 5. Context economy
 
-## Development flow
+- Reuse recovered memory instead of re-reading known context.
+- Read the smallest sufficient region of a file (`grep` first, then targeted
+  `read` with offset/limit).
+- Prefer graphify over exhaustive searches; prefer official docs (Context7)
+  over guessing APIs.
 
-1. Work on the `develop` branch.
-2. Branches of the task are always created and used before modifying the code. Example: task type (feature, fix, refactor, chore)/brief title of the task (motor-folha-contabil) - `feature/calendario-igreja` pt-BR.
-3. When a change is ready for release, merge selectively from `develop` to `main`.
-4. Tag the release commit on `main` only when requested.
+## 6. Localization
 
-## Security
-
-- Never commit secrets, tokens, or API keys.
-- **Never include user data directories, secret paths, or references to sensitive data in code or documentation.**
-- The API keys lives in `~/.config/opencode/secrets/*.key` and is referenced via `{file:...}` in `opencode.json`, never written in plain text.
+These rules are language-neutral. Conversation language, documentation
+language, commit conventions, and other project-specific conventions are set
+by each user in their own local instructions (e.g.
+`~/.config/opencode/AGENTS.md` overlay or project-level `AGENTS.md`).

@@ -1,31 +1,64 @@
 # opencode-hardness
 
-OpenCode plugins, configuration, commands, and install scripts for the `opencode-hardness` setup.
+Universal OpenCode hardening: global rules, primary agents, plugins, and slash
+commands that keep the agent honest — no orchestration, no delegation, no
+hallucination.
 
-## Overview
+Works for **any user, any project, any provider**: no user-specific references
+in the global rules; models and MCP servers are wired via
+`opencode.json.example` placeholders (`{env:...}`/`{file:...}`).
 
-This repository contains OpenCode v2 plugins (`@opencode/plugin` Promise API), an install script, **OpenCode slash commands** (installed to `~/.config/opencode/commands/`), and an example `opencode.json` configuration. The plugins enforce trustworthy subagent delegation, dynamic model catalog publishing, persistent memory, knowledge-graph hygiene, tool-level scoping, and automatic post-edit validation.
+## What it enforces
+
+| Concern | Mechanism |
+|---|---|
+| Anti-hallucination | **Verify-first** rules in `AGENTS.md` + Context7 as recommended MCP |
+| Context economy & continuity | **Memory/graphify ritual** at the start and end of every task (`memory-store` + `graphify-navigator`) |
+| No orchestration | `subagent` action **denied globally** in `opencode.json` and in every agent frontmatter |
+| Scope safety | `scope-guard` blocks out-of-scope writes and secret access at the host level |
+| Verified edits | `post-edit-validate` runs build/lint/typecheck gates after every write/edit (stack auto-detected: Go, TS, Rust, Python) |
+
+## Agents (all primary, least-privilege, no hardcoded model)
+
+| Agent | Edit | Shell | Purpose |
+|---|---|---|---|
+| `build` | ✅ | ✅ | Executes ready plans, runs gates |
+| `plan` | `.tmp/plans/*` only | ❌ | Research + actionable plan, handed to the user |
+| `architect` | `.tmp/plans/*` only | ❌ | Design decisions, ADRs, trade-offs |
+| `code` | ✅ | ✅ | Fast implementation following existing patterns |
+| `contracts` | ✅ | ✅ | API contracts (schema-first), compatibility classification |
+| `database` | ✅ | ✅ | Schema/migrations; destructive ops need approval |
+| `docs` | ✅ | ✅ | Documentation derived from verified code |
+| `review` | ❌ | verify only | Evidence-based review (file + line + why) |
+| `troubleshooter` | ❌ | diagnostics | Reproduce → isolate → root cause |
+| `ui-builder` | ✅ | ✅ | UI on the project's design system, a11y included |
+
+All inherit the session model (no `model` field) — map agents to models in
+your own config if you want per-agent routing.
 
 ## Plugins
 
+Default install:
+
 | Plugin | Description | Documentation |
 |--------|-------------|---------------|
-| [delegation](plugins/delegation/) | Structured receipts and shape validation for subagent delegation | [README](plugins/delegation/README.md) |
-| [freellm](plugins/freellm/) | Discovers FreeLLMAPI models and publishes them into the OpenCode provider catalog | [README](plugins/freellm/README.md) |
 | [memory-store](plugins/memory-store/) | SQLite-backed memory and checkpoints with FTS5 search | [README](plugins/memory-store/README.md) |
 | [graphify-navigator](plugins/graphify-navigator/) | Graphify knowledge graph availability and freshness checks | [README](plugins/graphify-navigator/README.md) |
 | [scope-guard](plugins/scope-guard/) | Tool-level gate: directory/extension per agent, concurrency, loop detection | [README](plugins/scope-guard/README.md) |
 | [post-edit-validate](plugins/post-edit-validate/) | Domain gate commands after every write/edit | [README](plugins/post-edit-validate/README.md) |
 
-## OpenCode Slash Commands
+Optional (kept in the repo, **not** installed by default):
 
-After installation, these commands are available in the OpenCode TUI (type `/` to see them):
+| Plugin | Description | Documentation |
+|--------|-------------|---------------|
+| [delegation](plugins/delegation/) | Structured receipts and shape validation for subagent delegation — enable only if you opt back into orchestration | [README](plugins/delegation/README.md) |
+
+## Slash Commands
+
+Installed to `~/.config/opencode/commands/`:
 
 | Command | Description | Plugin |
 |---------|-------------|--------|
-| `/gate-metrics` | Show gate metrics summary | post-edit-validate |
-| `/gate-metrics-list` | List all gate metric entries | post-edit-validate |
-| `/gate-metrics-clear` | Clear all gate metrics | post-edit-validate |
 | `/graphify-update` | Update Graphify knowledge graph | graphify-navigator |
 | `/memory-list` | List memory facts | memory-store |
 | `/memory-search` | Search memory facts | memory-store |
@@ -33,16 +66,14 @@ After installation, these commands are available in the OpenCode TUI (type `/` t
 | `/memory-clear` | Clear namespace | memory-store |
 | `/memory-checkpoints` | List session checkpoints | memory-store |
 | `/memory-stats` | Show memory statistics | memory-store |
-| `/delegation-receipt` | View delegation receipt | delegation |
 | `/scope-check` | Check agent scope | scope-guard |
-
-Commands are installed to `~/.config/opencode/commands/` by `./install.sh`.
 
 ## Install
 
-**Plugins are auto-discovered** — just place them in `~/.config/opencode/plugins/` and OpenCode loads them automatically at startup. No `plugins` array in `opencode.json` is needed.
-
-Each plugin follows the OpenCode **package plugin** pattern: a directory in `~/.config/opencode/plugins/<name>/` with its own `package.json` declaring `@opencode/plugin` as a dependency. Dependencies are installed once globally in `~/.config/opencode/node_modules/`.
+Plugins are **auto-discovered** from `~/.config/opencode/plugins/`. The
+installer copies each default plugin, installs commands and agents, backs up
+your existing `opencode.json`/`AGENTS.md` before overwriting, and cleans up
+obsolete files from older installs (including `delegation` and `orchestrate`).
 
 ```sh
 git clone https://github.com/EmanuProds/opencode-hardness.git
@@ -51,59 +82,28 @@ cd opencode-hardness
 cd ~/.config/opencode && bun install
 ```
 
-The installer copies each plugin into `~/.config/opencode/plugins/<name>/` (manifest `package.json`, `main.ts`, `modules/`), removes stale file-plugin entrypoints, and backs up any existing `~/.config/opencode/opencode.json` before overwriting it.
+Then edit `~/.config/opencode/opencode.json` using
+`opencode.json.example` as reference: add your provider, models, and MCP
+servers (Context7 recommended). Restart OpenCode.
 
-Restart OpenCode after installation so all plugins are discovered automatically.
+> The `plugins` key in `opencode.json` is only needed for npm packages,
+> explicit local paths with options, or enabling/disabling plugins by ID.
 
-> **Note**: The `plugins` key in `opencode.json` is only needed for npm packages, explicit local paths with options, or to enable/disable plugins by ID. Local plugins in `~/.config/opencode/plugins/` are loaded automatically without any config.
+## Gate configuration (post-edit-validate)
 
-## Quick Start
+No manual `gate.json` needed. The plugin auto-detects the project root
+(`.git/`, `package.json`, `go.mod`, `Cargo.toml`, `pyproject.toml`), creates a
+local `gate.json` if missing, and generates `gateCommands` for the detected
+stack. Edit that generated file to customize.
 
-### 1. Create a project with gate configuration
-
-```bash
-# In your project root
-cp /path/to/opencode-hardness/gate.json .
-# Edit gate.json for your project
-```
-
-The `post-edit-validate` plugin will:
-- Auto-detect project root (`.git/`, `package.json`, `go.mod`, etc.)
-- Create `gate.json` automatically if missing
-- Auto-generate `gateCommands` based on detected language (TypeScript, Go, Rust, Python)
-
-### 2. Enable Graphify Auto-Update
-
-The `graphify-navigator` plugin auto-updates the knowledge graph after each subagent receipt by default. Configure in `opencode.json`:
-
-```json
-{
-  "plugins": [
-    {
-      "package": "file:///path/to/opencode-hardness/plugins/graphify-navigator",
-      "options": {
-        "autoUpdate": true,
-        "autoUpdateCommand": "/graphify --update"
-      }
-    }
-  ]
-}
-```
-
-### 3. Run Tests
+## Tests
 
 ```bash
-# All plugins
-bun test plugins/
-
-# Specific plugin
-bun test plugins/post-edit-validate/
-bun test plugins/delegation/
+bun test plugins/          # all default plugins
+bun test plugins/delegation/  # optional plugin, still tested in repo
 ```
 
 ## Plugin Structure
-
-Each plugin directory follows the standard layout:
 
 ```
 plugins/<name>/
@@ -116,13 +116,6 @@ plugins/<name>/
 ├── main.test.ts         — unit tests
 └── README.md            — plugin-specific docs
 ```
-
-## Documentation
-
-- [Troubleshooting](docs/troubleshooting.md) — Common issues and fixes
-- [Gate JSON Configuration](docs/gate-json.md) — Detailed gate.json schema
-- [Graphify Auto-Update](docs/graphify-auto-update.md) — Graphify update options
-- [Changes](docs/CHANGES.md) — Summary of implemented features
 
 ## License
 

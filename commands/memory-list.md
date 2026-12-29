@@ -1,7 +1,5 @@
 ---
 description: List stored memory facts
-agent: orchestrate
-model: freellmapi/auto:orchastrate
 ---
 
 List durable facts from the memory store.

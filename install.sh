@@ -29,6 +29,10 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGINS_SRC_DIR="${REPO_DIR}/plugins"
+
+# Plugins mantidos no repo mas fora do install padrão (protocolo de receipt
+# opcional — ative copiando manualmente para ~/.config/opencode/plugins/).
+OPTIONAL_PLUGINS=("delegation")
 PLUGIN_DST_DIR="${HOME}/.config/opencode/plugins"
 CONFIG_SRC="${REPO_DIR}/opencode.json"
 CONFIG_DST="${HOME}/.config/opencode/opencode.json"
@@ -55,12 +59,29 @@ mkdir -p "${AGENTS_DEF_DST}"
 rm -f "${PLUGIN_DST_DIR}"/*.ts "${PLUGIN_DST_DIR}"/*.js
 # Old top-level dirs that are not plugins
 rm -rf "${PLUGIN_DST_DIR}/lib" "${PLUGIN_DST_DIR}/modules"
+# Obsolete since the orchestration removal: delegation is optional now
+rm -rf "${PLUGIN_DST_DIR}/delegation"
+
+# --- Remove obsolete agents/commands from previous installs ---
+rm -f "${AGENTS_DEF_DST}/orchestrate.md"
+rm -f "${COMMANDS_DST}/delegation-receipt.md" \
+      "${COMMANDS_DST}/gate-metrics.md" \
+      "${COMMANDS_DST}/gate-metrics-clear.md" \
+      "${COMMANDS_DST}/gate-metrics-list.md"
 
 installed=0
 
 # --- Install each plugin directory ---
 for plugin_dir in "${PLUGINS_SRC_DIR}"/*/; do
   plugin_name="$(basename "${plugin_dir}")"
+
+  # Skip optional plugins (kept in repo, not installed by default).
+  for optional in "${OPTIONAL_PLUGINS[@]}"; do
+    if [[ "${plugin_name}" == "${optional}" ]]; then
+      echo "   skipping optional plugin: ${plugin_name} (install manually if needed)"
+      continue 2
+    fi
+  done
 
   # Skip non-plugin directories (e.g. lib/).
   # A plugin must have main.ts (or main.js) inside.
